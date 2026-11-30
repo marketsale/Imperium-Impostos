@@ -280,6 +280,13 @@ const html = `<!doctype html>
     button { background: #2467cf; border-color: #2467cf; color: white; cursor: pointer; }
     #result { margin-top: 14px; color: #53627b; white-space: pre-wrap; font-size: .78rem; }
     #access { margin-top: 22px; padding-top: 18px; border-top: 1px solid #e3e9f2; }
+    .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; padding-bottom: 14px; border-bottom: 1px solid #e3e9f2; }
+    .nav button { background: #f4f7fc; border-color: #d5dfef; color: #25385d; font-size: .76rem; }
+    .nav button.active { background: #2467cf; border-color: #2467cf; color: white; }
+    .screen { display: none; margin-top: 24px; }
+    .screen.active { display: block; }
+    .screen h2 { margin: 0 0 8px; font-size: 1rem; }
+    .screen p { margin: 0; color: #53627b; font-size: .78rem; line-height: 1.5; }
     footer { margin-top: 28px; color: #64718b; font-size: .78rem; }
     @media (max-width: 700px) { header, section { padding: 30px 26px; } .grid { grid-template-columns: 1fr; } }
   </style>
@@ -294,14 +301,32 @@ const html = `<!doctype html>
     <section>
       <div class="status"><span class="dot"></span> Serviço online</div>
       <div id="access"><strong>Acesso do cliente</strong><form id="access-form"><input id="cnpj" inputmode="numeric" placeholder="CNPJ/CPF"><input id="code" inputmode="numeric" maxlength="6" placeholder="Código de acesso"><button type="button" id="request-code">Enviar código</button><button type="submit">Entrar</button></form></div>
-      <div class="grid">
-        <div class="card"><strong>Consulta por NCM</strong><span>Pesquisa tributária com vigência e fonte.</span></div>
-        <div class="card"><strong>Simulações</strong><span>Cenários identificados como simulação.</span></div>
-        <div class="card"><strong>Histórico auditável</strong><span>Resultados vinculados a cliente e empresa.</span></div>
+      <nav class="nav" aria-label="Navegação principal">
+        <button class="active" type="button" data-screen="home-screen">Visão geral</button>
+        <button type="button" data-screen="ncm-screen">Consulta NCM</button>
+        <button type="button" data-screen="simulation-screen">Simulações</button>
+        <button type="button" data-screen="history-screen">Histórico</button>
+      </nav>
+      <div class="screen active" id="home-screen">
+        <div class="grid">
+          <div class="card"><strong>Consulta por NCM</strong><span>Pesquisa tributária com vigência e fonte.</span></div>
+          <div class="card"><strong>Simulações</strong><span>Cenários identificados como simulação.</span></div>
+          <div class="card"><strong>Histórico auditável</strong><span>Resultados vinculados a cliente e empresa.</span></div>
+        </div>
       </div>
-      <form id="ncm-form"><input id="ncm" inputmode="numeric" maxlength="8" placeholder="NCM com 8 dígitos" aria-label="NCM"><button>Consultar NCM</button></form>
-      <form id="ncm-search-form"><input id="ncm-search" placeholder="Descrever produto para sugerir NCM" aria-label="Descrição do produto"><button>Buscar sugestões</button></form>
-      <form id="simulation-form"><strong>Simulação regular</strong><input id="sim-date" type="date" value="2026-11-30" aria-label="Data da operação"><input id="sim-ncm" inputmode="numeric" maxlength="8" placeholder="NCM" aria-label="NCM da simulação"><input id="sim-value" inputmode="decimal" placeholder="Valor decimal (ex.: 100.00)" aria-label="Valor da operação"><input id="sim-origin" maxlength="2" placeholder="UF origem" aria-label="UF de origem"><input id="sim-destination" maxlength="2" placeholder="UF destino" aria-label="UF de destino"><button>Simular IBS/CBS</button></form>
+      <div class="screen" id="ncm-screen">
+        <h2>Consulta NCM</h2><p>Consulte a classificação oficial ou pesquise sugestões para confirmação.</p>
+        <form id="ncm-form"><input id="ncm" inputmode="numeric" maxlength="8" placeholder="NCM com 8 dígitos" aria-label="NCM"><button>Consultar NCM</button></form>
+        <form id="ncm-search-form"><input id="ncm-search" placeholder="Descrever produto para sugerir NCM" aria-label="Descrição do produto"><button>Buscar sugestões</button></form>
+      </div>
+      <div class="screen" id="simulation-screen">
+        <h2>Simulação regular</h2><p>Calcule um cenário IBS/CBS com memória de cálculo e identificação de simulação.</p>
+        <form id="simulation-form"><input id="sim-date" type="date" value="2026-11-30" aria-label="Data da operação"><input id="sim-ncm" inputmode="numeric" maxlength="8" placeholder="NCM" aria-label="NCM da simulação"><input id="sim-value" inputmode="decimal" placeholder="Valor decimal (ex.: 100.00)" aria-label="Valor da operação"><input id="sim-origin" maxlength="2" placeholder="UF origem" aria-label="UF de origem"><input id="sim-destination" maxlength="2" placeholder="UF destino" aria-label="UF de destino"><button>Simular IBS/CBS</button></form>
+      </div>
+      <div class="screen" id="history-screen">
+        <h2>Histórico auditável</h2><p>Visualize consultas e simulações vinculadas ao cliente e à empresa.</p>
+        <form id="history-form"><button type="submit">Carregar histórico</button></form>
+      </div>
       <div id="result">A consulta exige autenticação pelo sistema de clientes do boleto.</div>
       <footer>Versão ${version} · Resultados explicativos e simulados; não são parecer vinculante.</footer>
     </section>
@@ -344,6 +369,21 @@ const html = `<!doctype html>
       const response = await fetch('/api/simulations', { method: 'POST', headers: {'content-type':'application/json'}, credentials: 'include', body: JSON.stringify(body) });
       const data = await response.json();
       result.textContent = JSON.stringify(data.result || data, null, 2);
+    });
+    document.querySelectorAll('[data-screen]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('[data-screen]').forEach((item) => item.classList.toggle('active', item === button));
+        document.querySelectorAll('.screen').forEach((screen) => screen.classList.toggle('active', screen.id === button.dataset.screen));
+        document.querySelector('#result').textContent = '';
+      });
+    });
+    document.querySelector('#history-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const result = document.querySelector('#result');
+      result.textContent = 'Carregando histórico...';
+      const response = await fetch('/api/consultations', { credentials: 'include' });
+      const data = await response.json();
+      result.textContent = response.ok ? JSON.stringify(data, null, 2) : (data.error || 'Não foi possível carregar o histórico.');
     });
   </script>
 </body>
