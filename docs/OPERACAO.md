@@ -23,7 +23,7 @@ O proxy usa HTTPS no Nginx e o serviço de cobrança permanece isolado em `127.0
 
 ## Contrato da simulação IBS/CBS
 
-O primeiro cenário integrado aceita exatamente um item e exige o vínculo explícito entre o cliente do boleto e a empresa numérica do TaxEngine. O portal não converte `companyId` textual automaticamente.
+O primeiro cenário integrado aceita exatamente um item. O vínculo entre o cliente do boleto e a empresa numérica do TaxEngine é resolvido por `TAX_ENGINE_COMPANY_MAP_JSON`; `taxEngineEmpresaId` no payload é reservado para homologação e substitui o mapa quando informado.
 
 Exemplo mínimo (valores monetários como strings decimais):
 

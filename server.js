@@ -74,10 +74,14 @@ async function taxEngineGet(path) {
   return fetch(`${base}${path}`, { headers });
 }
 
-function simulationPayload(input) {
+function simulationPayload(input, session) {
   if (!input || typeof input !== "object") return { error: "invalid_payload" };
   const items = Array.isArray(input.items) ? input.items : [];
-  if (!Number.isInteger(Number(input.taxEngineEmpresaId)) || Number(input.taxEngineEmpresaId) <= 0) {
+  let mappedCompanyId = input.taxEngineEmpresaId;
+  if (!mappedCompanyId && process.env.TAX_ENGINE_COMPANY_MAP_JSON) {
+    try { mappedCompanyId = JSON.parse(process.env.TAX_ENGINE_COMPANY_MAP_JSON)[session?.companyId]; } catch { mappedCompanyId = null; }
+  }
+  if (!Number.isInteger(Number(mappedCompanyId)) || Number(mappedCompanyId) <= 0) {
     return { error: "tax_engine_company_mapping_required", message: "Informe taxEngineEmpresaId para vincular a empresa do TaxEngine." };
   }
   if (items.length !== 1) {
@@ -94,7 +98,7 @@ function simulationPayload(input) {
     return { error: "money_must_be_decimal_string", message: "Valores monetários devem ser strings decimais, sem formatação." };
   }
   const context = {
-    empresa_id: Number(input.taxEngineEmpresaId),
+    empresa_id: Number(mappedCompanyId),
     data_operacao: date,
     ncm_codigo: ncm,
     uf_origem: item.ufOrigem || input.ufOrigem || null,
@@ -281,7 +285,7 @@ const server = http.createServer(async (req, res) => {
     const session = await billingSession(req).catch(() => null);
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
     const input = await readJson(req);
-    const mapped = simulationPayload(input);
+    const mapped = simulationPayload(input, session);
     if (mapped.error) {
       const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: "INCOMPLETE", isSimulation: true, engine: null, engineVersion: null, error: mapped.error, warnings: [mapped.message] } };
       await appendAudit(consultation); res.writeHead(422, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
