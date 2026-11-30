@@ -25,4 +25,6 @@ Quando habilitado, o fechamento deve:
 
 O modo padrão é deliberadamente fechado (`disabled`) para evitar cobrança sem preço ou associação de cadastro aprovada.
 
+O template de configuração está em `env.example`; ele contém somente nomes e valores seguros de referência. Senhas, tokens e certificados continuam fora do repositório.
+
 Com a política completa, `POST /api/billing/close` calcula a quantidade de consultas `BILLABLE`, cria uma única cobrança consolidada, grava a chave `close:<empresa>:<competência>` e marca os registros como `BILLED`. A repetição da mesma competência retorna a cobrança já registrada.
