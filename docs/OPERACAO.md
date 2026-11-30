@@ -27,6 +27,7 @@ Deploy controlado: validar `node --check server.js`, publicar o commit no reposi
 
 - `POST /api/portal/request-code` e `POST /api/portal/verify-code`: reutilizados do portal de clientes do sistema de boletos.
 - `GET /api/ncm?code=XXXXXXXX`: consulta estrutural autenticada, sem inventar tratamento fiscal.
+- `GET /api/ncm/search?q=...`: sugestões por descrição, sempre marcadas como confirmação obrigatória e não faturáveis.
 - `GET /api/consultations`: histórico da empresa autenticada.
 - `GET /api/consultations/:id`: consulta individual isolada por empresa.
 - `POST /api/simulations`: contrato fail-closed; retorna `INCOMPLETE` ou `UNSUPPORTED` sem calcular quando não há motor oficial.
