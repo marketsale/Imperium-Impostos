@@ -13,6 +13,10 @@
 
 O proxy usa HTTPS no Nginx e o serviço de cobrança permanece isolado em `127.0.0.1:3001`.
 
+O catálogo NCM é armazenado em `/var/lib/imperium-impostos/ncm-official.json`, baixado da fonte oficial do Portal Único Siscomex. A atualização deve substituir o arquivo, validar JSON e reiniciar o serviço; se a fonte estiver indisponível, a última cópia válida permanece em uso.
+
+Deploy controlado: validar `node --check server.js`, publicar o commit no repositório, copiar o artefato para `/opt/imperium-impostos`, reiniciar `imperium-impostos`, verificar `/api/health` e `/api/ready`, e preservar o arquivo anterior para rollback.
+
 ## Contratos publicados
 
 - `POST /api/portal/request-code` e `POST /api/portal/verify-code`: reutilizados do portal de clientes do sistema de boletos.
