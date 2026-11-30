@@ -18,7 +18,7 @@ Nenhum segredo foi lido ou exibido. Nenhuma produção foi acessada ou alterada.
 | Banco | PostgreSQL via SQLAlchemy/Alembic; banco de teste `imperium_test`; `max_locks_per_transaction=256` | Configuração e gates documentados; banco produtivo, host, credenciais e estado real não estão acessíveis |
 | Health/observabilidade | `impostos`: `/api/health`, `/api/ready`; timers locais de monitoramento no VPS | Readiness periódico ativo no journal; monitoramento externo ainda não evidenciado |
 | Containerização | `docker-compose.yml`, `backend/Dockerfile`, healthchecks e usuário não-root | Reutilizável como padrão técnico; Compose aponta para ambiente local/teste |
-| CI/CD | `INFRA-013` descreve pipeline local/simulado e afirma que não executa GitHub Actions, registry, cloud, deploy ou rollback reais | Não há pipeline produtivo confirmado |
+| CI/CD | `.github/workflows/ci.yml` executa validação `node --check` em push/PR; publicação na VPS segue deploy controlado documentado | CI de validação ativo; não há deploy automático nem registry configurado |
 | Backup/rollback | Backup diário do histórico em `/var/backups/imperium-impostos`, retenção local de 14 dias, validação de restauração em cópia temporária | Backup e validação executados na homologação; rollback de banco produtivo não foi ativado |
 | Domínio/DNS/proxy/HTTPS | `impostos.imperiummarecontabil.com.br`, Nginx e certificado Let's Encrypt | HTTPS público ativo |
 | VPS | `169.58.59.215`, `imperium-impostos` em `127.0.0.1:3002`, `imperium-cobrancas` em `127.0.0.1:3001`, TaxEngine homologação em `127.0.0.1:8001` | Deploy e health verificados sem interrupção da cobrança |
