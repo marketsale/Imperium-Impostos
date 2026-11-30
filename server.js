@@ -171,6 +171,14 @@ const server = http.createServer(async (req, res) => {
     const rows = (await readAudit()).filter(x => x.companyId === session.companyId);
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(rows)); return;
   }
+  if (req.url.startsWith("/api/consultations/") && req.method === "GET") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const id = new URL(req.url, "http://localhost").pathname.split("/").pop();
+    const item = (await readAudit()).find(x => x.id === id && x.companyId === session.companyId);
+    if (!item) { res.writeHead(404, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "consultation_not_found" })); return; }
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(item)); return;
+  }
   if (req.url === "/api/simulations" && req.method === "POST") {
     const session = await billingSession(req).catch(() => null);
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
