@@ -24,3 +24,5 @@ Quando habilitado, o fechamento deve:
 7. permitir prévia, aprovação manual e reprocessamento seguro.
 
 O modo padrão é deliberadamente fechado (`disabled`) para evitar cobrança sem preço ou associação de cadastro aprovada.
+
+Com a política completa, `POST /api/billing/close` calcula a quantidade de consultas `BILLABLE`, cria uma única cobrança consolidada, grava a chave `close:<empresa>:<competência>` e marca os registros como `BILLED`. A repetição da mesma competência retorna a cobrança já registrada.
