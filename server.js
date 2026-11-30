@@ -80,6 +80,11 @@ const html = `<!doctype html>
     .card strong { display: block; margin-bottom: 8px; font-size: .82rem; }
     .status { display: inline-flex; gap: 8px; align-items: center; color: #16734a; font-size: .78rem; font-weight: 650; }
     .dot { width: 9px; height: 9px; border-radius: 50%; background: #21a366; }
+    form { margin-top: 26px; display: flex; gap: 10px; flex-wrap: wrap; }
+    input, button { border: 1px solid #cbd7e8; border-radius: 9px; padding: 10px 12px; font: inherit; }
+    input { flex: 1 1 180px; min-width: 0; }
+    button { background: #2467cf; border-color: #2467cf; color: white; cursor: pointer; }
+    #result { margin-top: 14px; color: #53627b; white-space: pre-wrap; font-size: .78rem; }
     footer { margin-top: 28px; color: #64718b; font-size: .78rem; }
     @media (max-width: 700px) { header, section { padding: 30px 26px; } .grid { grid-template-columns: 1fr; } }
   </style>
@@ -98,9 +103,22 @@ const html = `<!doctype html>
         <div class="card"><strong>Simulações</strong><span>Cenários identificados como simulação.</span></div>
         <div class="card"><strong>Histórico auditável</strong><span>Resultados vinculados a cliente e empresa.</span></div>
       </div>
+      <form id="ncm-form"><input id="ncm" inputmode="numeric" maxlength="8" placeholder="NCM com 8 dígitos" aria-label="NCM"><button>Consultar NCM</button></form>
+      <div id="result">A consulta exige autenticação pelo sistema de clientes do boleto.</div>
       <footer>Versão ${version} · Próxima etapa: autenticação e consulta inicial por NCM.</footer>
     </section>
   </main>
+  <script>
+    document.querySelector('#ncm-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const result = document.querySelector('#result');
+      const code = document.querySelector('#ncm').value;
+      result.textContent = 'Consultando...';
+      const response = await fetch('/api/ncm?code=' + encodeURIComponent(code), { credentials: 'include' });
+      const data = await response.json();
+      result.textContent = response.ok ? JSON.stringify(data.result, null, 2) : (data.error || data.message || 'Não foi possível consultar.');
+    });
+  </script>
 </body>
 </html>`;
 
