@@ -343,10 +343,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.url === "/api/ready" && req.method === "GET") {
     const checks = { impostos: true, billing: false, taxEngine: !taxEngineBaseUrl };
-    const billing = await fetch(`${billingBaseUrl}/api/health`).catch(() => null);
+    const probe = async url => fetch(url, { signal: AbortSignal.timeout(2500) }).catch(() => null);
+    const billing = await probe(`${billingBaseUrl}/api/health`);
     checks.billing = Boolean(billing?.ok);
     if (taxEngineBaseUrl) {
-      const tax = await fetch(`${taxEngineBaseUrl.replace(/\/$/, "")}/health`).catch(() => null);
+      const tax = await probe(`${taxEngineBaseUrl.replace(/\/$/, "")}/health`);
       checks.taxEngine = Boolean(tax?.ok);
     }
     const ready = checks.impostos && checks.billing;
