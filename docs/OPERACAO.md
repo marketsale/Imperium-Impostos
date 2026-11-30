@@ -8,6 +8,7 @@
 - Porta local: `127.0.0.1:3002`
 - Usuário do serviço: `imperium-impostos`
 - Health check: `/api/health`
+- Readiness: `/api/ready` (verifica impostos, cobrança e TaxEngine sem expor configuração)
 - Dados auditáveis: `/var/lib/imperium-impostos/consultations.json`
 
 O proxy usa HTTPS no Nginx e o serviço de cobrança permanece isolado em `127.0.0.1:3001`.
