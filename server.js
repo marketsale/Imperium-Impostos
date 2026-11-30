@@ -170,8 +170,13 @@ function billingPolicy() {
   let companyMap = {};
   try { companyMap = JSON.parse(process.env.BILLING_CLIENT_MAP_JSON || "{}"); } catch { companyMap = {}; }
   const unitPriceCents = Number(process.env.BILLING_UNIT_PRICE_CENTS || 0);
-  const configured = ["consulta_concluida", "item", "simulacao_documento"].includes(process.env.BILLING_UNIT || "") && Number.isInteger(unitPriceCents) && unitPriceCents > 0 && Boolean(process.env.BILLING_SERVICE_ID) && Object.keys(companyMap).length > 0;
-  return { enabled: process.env.BILLING_CLOSE_ENABLED === "true", configured, unit: process.env.BILLING_UNIT || null, unitPriceCents: unitPriceCents > 0 ? unitPriceCents : null, serviceConfigured: Boolean(process.env.BILLING_SERVICE_ID), clientMappings: Object.keys(companyMap).length };
+  const missing = [];
+  if (!["consulta_concluida", "item", "simulacao_documento"].includes(process.env.BILLING_UNIT || "")) missing.push("BILLING_UNIT");
+  if (!Number.isInteger(unitPriceCents) || unitPriceCents <= 0) missing.push("BILLING_UNIT_PRICE_CENTS");
+  if (!process.env.BILLING_SERVICE_ID) missing.push("BILLING_SERVICE_ID");
+  if (!Object.keys(companyMap).length) missing.push("BILLING_CLIENT_MAP_JSON");
+  const configured = missing.length === 0;
+  return { enabled: process.env.BILLING_CLOSE_ENABLED === "true", configured, missing, unit: process.env.BILLING_UNIT || null, unitPriceCents: unitPriceCents > 0 ? unitPriceCents : null, serviceConfigured: Boolean(process.env.BILLING_SERVICE_ID), clientMappings: Object.keys(companyMap).length };
 }
 
 function previousMonth(month) {
