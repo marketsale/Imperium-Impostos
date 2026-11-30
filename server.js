@@ -1,8 +1,11 @@
 import http from "node:http";
+import fs from "node:fs/promises";
+import crypto from "node:crypto";
 
 const port = Number(process.env.PORT || 3002);
 const version = process.env.APP_VERSION || "0.1.0";
 const billingBaseUrl = process.env.BILLING_BASE_URL || "http://127.0.0.1:3001";
+const auditFile = process.env.AUDIT_FILE || "/var/lib/imperium-impostos/consultations.json";
 
 async function billingAuth(req, res, path, method = "GET") {
   const headers = { accept: "application/json" };
@@ -25,6 +28,35 @@ async function billingAuth(req, res, path, method = "GET") {
     res.writeHead(503, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ error: "billing_authentication_unavailable" }));
   }
+}
+
+async function billingSession(req) {
+  const upstream = await fetch(`${billingBaseUrl}/api/auth/me`, { headers: { cookie: req.headers.cookie || "" } });
+  if (!upstream.ok) return null;
+  return upstream.json();
+}
+
+async function readAudit() {
+  try { return JSON.parse(await fs.readFile(auditFile, "utf8")); } catch { return []; }
+}
+
+async function appendAudit(item) {
+  const rows = await readAudit();
+  rows.push(item);
+  await fs.mkdir(new URL(".", `file://${auditFile}`).pathname, { recursive: true }).catch(() => {});
+  await fs.writeFile(auditFile, JSON.stringify(rows, null, 2), { mode: 0o640 });
+}
+
+function ncmResult(code) {
+  const ncm = String(code || "").replace(/\D/g, "");
+  if (!/^\d{8}$/.test(ncm)) return { valid: false, status: "INVALID_INPUT", message: "Informe um NCM com 8 dígitos." };
+  return {
+    valid: true, status: "REFERENCE_ONLY", ncm,
+    hierarchy: { chapter: ncm.slice(0, 2), position: ncm.slice(0, 4), subposition: ncm.slice(0, 6), item: ncm },
+    treatment: null,
+    warnings: ["Descrição oficial, vigência e tratamento IBS/CBS ainda dependem de tabela oficial cadastrada."],
+    supported: false
+  };
 }
 
 const html = `<!doctype html>
@@ -72,11 +104,25 @@ const html = `<!doctype html>
 </body>
 </html>`;
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   if (req.url === "/api/auth/login" && req.method === "POST") return billingAuth(req, res, "/api/auth/login", "POST");
   if (req.url === "/api/auth/me" && req.method === "GET") return billingAuth(req, res, "/api/auth/me");
   if (req.url === "/api/auth/logout" && req.method === "POST") return billingAuth(req, res, "/api/auth/logout", "POST");
   if (req.url.startsWith("/api/portal/")) return billingAuth(req, res, req.url, req.method);
+  if (req.url.startsWith("/api/ncm") && req.method === "GET") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const result = ncmResult(new URL(req.url, "http://localhost").searchParams.get("code"));
+    const consultation = { id: crypto.randomUUID(), type: "NCM_REFERENCE", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: { ncm: result.ncm || null }, result };
+    await appendAudit(consultation);
+    res.writeHead(result.valid ? 200 : 422, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
+  }
+  if (req.url === "/api/consultations" && req.method === "GET") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const rows = (await readAudit()).filter(x => x.companyId === session.companyId);
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(rows)); return;
+  }
   if (req.url === "/health" || req.url === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, service: "impostos", version }));
