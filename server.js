@@ -303,6 +303,14 @@ const html = `<!doctype html>
     .suggestion p { margin: 4px 0; }
     .suggestion small { color: #64718b; font-size: .68rem; }
     .suggestion button { flex: 0 0 auto; font-size: .72rem; }
+    .detail-card { margin-top: 12px; border: 1px solid #dbe3f0; border-radius: 12px; padding: 16px; background: #fbfcff; }
+    .detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .badge { border-radius: 999px; padding: 4px 8px; background: #e5f5ec; color: #16734a; font-size: .65rem; }
+    .detail-description { margin: 12px 0 !important; color: #17233f !important; font-size: .9rem !important; }
+    .detail-card dl { display: grid; grid-template-columns: 90px 1fr; gap: 6px 12px; margin: 0; font-size: .74rem; }
+    .detail-card dt { color: #64718b; }
+    .detail-card dd { margin: 0; }
+    .detail-warning { margin-top: 14px !important; padding-top: 12px; border-top: 1px solid #e3e9f2; font-size: .7rem !important; }
     footer { margin-top: 28px; color: #64718b; font-size: .78rem; }
     @media (max-width: 700px) { header, section { padding: 30px 26px; } .grid { grid-template-columns: 1fr; } }
   </style>
@@ -374,7 +382,10 @@ const html = `<!doctype html>
       result.textContent = 'Consultando...';
       const response = await fetch('/api/ncm?code=' + encodeURIComponent(code), { credentials: 'include' });
       const data = await response.json();
-      result.textContent = response.ok ? JSON.stringify(data.result, null, 2) : (data.error || data.message || 'Não foi possível consultar.');
+      if (!response.ok) { result.textContent = data.error || data.message || 'Não foi possível consultar.'; return; }
+      const item = data.result || {};
+      const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+      result.innerHTML = '<div class="detail-card"><div class="detail-heading"><strong>NCM ' + escapeHtml(item.officialCode || item.ncm) + '</strong><span class="badge">' + escapeHtml(item.status || 'CONSULTADO') + '</span></div><p class="detail-description">' + escapeHtml(item.description || 'Descrição não informada') + '</p><dl><dt>Fonte</dt><dd>' + escapeHtml(item.source?.system || 'Não informada') + '</dd><dt>Vigência</dt><dd>' + escapeHtml(item.validity?.start || 'não informada') + ' a ' + escapeHtml(item.validity?.end || 'não informada') + '</dd></dl><p class="detail-warning">' + escapeHtml((item.warnings || [])[0] || 'Tratamento tributário depende do cenário.') + '</p></div>';
     });
     document.querySelector('#ncm-search-form').addEventListener('submit', async (event) => {
       event.preventDefault();
