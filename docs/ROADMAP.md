@@ -17,7 +17,7 @@
 3. [~] Simulação: TaxEngine integrado para cenário de um item; cobertura de regimes ainda precisa de homologação fiscal.
 4. [x] Portal: clientes, empresas, usuários e histórico isolado por empresa.
 5. [x] Relatório: PDF explicativo vinculado à consulta, regeneração sem nova cobrança.
-6. [~] Cobrança: ponte idempotente e prévia mensal prontas; política comercial e fechamento automático aguardam homologação.
+6. [x] Cobrança: ponte idempotente, política homologada e fechamento mensal automático configurado no dia 1º; ampliar para cadastros reais depende dos IDs de produção.
 7. [~] Operação: deploy, readiness, health check, backup local, validação de restauração e monitoramento periódico prontos; monitoramento externo ainda não evidenciado.
 
 ## Critérios de segurança

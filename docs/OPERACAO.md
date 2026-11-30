@@ -19,6 +19,8 @@ O histórico é copiado diariamente pelo timer `imperium-impostos-backup.timer` 
 
 O timer `imperium-impostos-monitor.timer` verifica `/api/ready` a cada cinco minutos e registra `readiness-ok` ou `readiness-failed` no journal. A restauração foi validada em cópia temporária do backup mais recente, sem sobrescrever o histórico ativo.
 
+Com a política homologada, o timer `imperium-impostos-close.timer` executa o fechamento no dia 1º às 02:30 (fuso da VPS), usando o mês calendário anterior. A execução é idempotente por empresa e competência; falhas ficam no journal com `close-failed`.
+
 A política necessária para ativar cobrança automática está em [`POLITICA_COMERCIAL.md`](POLITICA_COMERCIAL.md). O modo atual permanece somente prévia.
 
 Deploy controlado: validar `node --check server.js`, publicar o commit no repositório, copiar o artefato para `/opt/imperium-impostos`, reiniciar `imperium-impostos`, verificar `/api/health` e `/api/ready`, e preservar o arquivo anterior para rollback.
