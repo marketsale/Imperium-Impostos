@@ -239,7 +239,7 @@ const html = `<!doctype html>
       </div>
       <form id="ncm-form"><input id="ncm" inputmode="numeric" maxlength="8" placeholder="NCM com 8 dígitos" aria-label="NCM"><button>Consultar NCM</button></form>
       <div id="result">A consulta exige autenticação pelo sistema de clientes do boleto.</div>
-      <footer>Versão ${version} · Próxima etapa: autenticação e consulta inicial por NCM.</footer>
+      <footer>Versão ${version} · Resultados explicativos e simulados; não são parecer vinculante.</footer>
     </section>
   </main>
   <script>
