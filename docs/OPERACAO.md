@@ -54,6 +54,8 @@ O adaptador converte o contrato para `TaxIbsCbsAmountRequest` do `Projeto-Imperi
 
 Cada registro mantém `billingStatus`: `BILLABLE` somente quando há resposta válida de uma fonte/motor suportado; falhas, sugestões e cenários não suportados ficam `NOT_BILLABLE`.
 - `POST /api/billing/charges`: ponte idempotente para o sistema de cobrança.
+- `GET /api/billing/policy`: mostra somente o estado não sensível da política de cobrança.
+- `POST /api/billing/close`: fechamento protegido por configuração; retorna `preview_only` enquanto preço, unidade e vínculos não estiverem aprovados.
 - `GET /api/billing/close-preview?month=YYYY-MM`: prévia mensal sem emissão automática.
 - `GET /api/reports/:id.pdf`: comprovante regenerável da consulta original.
 

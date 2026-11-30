@@ -143,6 +143,14 @@ async function appendAudit(item) {
   await fs.writeFile(auditFile, JSON.stringify(rows, null, 2), { mode: 0o640 });
 }
 
+function billingPolicy() {
+  let companyMap = {};
+  try { companyMap = JSON.parse(process.env.BILLING_CLIENT_MAP_JSON || "{}"); } catch { companyMap = {}; }
+  const unitPriceCents = Number(process.env.BILLING_UNIT_PRICE_CENTS || 0);
+  const configured = ["consulta_concluida", "item", "simulacao_documento"].includes(process.env.BILLING_UNIT || "") && Number.isInteger(unitPriceCents) && unitPriceCents > 0 && Boolean(process.env.BILLING_SERVICE_ID) && Object.keys(companyMap).length > 0;
+  return { enabled: process.env.BILLING_CLOSE_ENABLED === "true", configured, unit: process.env.BILLING_UNIT || null, unitPriceCents: unitPriceCents > 0 ? unitPriceCents : null, serviceConfigured: Boolean(process.env.BILLING_SERVICE_ID), clientMappings: Object.keys(companyMap).length };
+}
+
 async function readJson(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -409,6 +417,18 @@ const server = http.createServer(async (req, res) => {
     if (!upstream.ok) { res.writeHead(upstream.status, { "content-type": "application/json" }); res.end(JSON.stringify(response)); return; }
     await appendAudit({ id: crypto.randomUUID(), type: "BILLING_CHARGE", companyId: session.companyId, userId: session.userId, idempotencyKey: key, createdAt: new Date().toISOString(), response });
     res.writeHead(upstream.status, { "content-type": "application/json" }); res.end(JSON.stringify(response)); return;
+  }
+  if (req.url === "/api/billing/policy" && req.method === "GET") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify({ ...billingPolicy(), mode: billingPolicy().enabled && billingPolicy().configured ? "automatic_close_ready" : "preview_only" })); return;
+  }
+  if (req.url === "/api/billing/close" && req.method === "POST") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const policy = billingPolicy();
+    if (!policy.enabled || !policy.configured) { res.writeHead(409, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "billing_close_not_configured", mode: "preview_only", policy })); return; }
+    res.writeHead(501, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "billing_close_implementation_pending", policy })); return;
   }
   if (req.url.startsWith("/api/billing/close-preview") && req.method === "GET") {
     const session = await billingSession(req).catch(() => null);
