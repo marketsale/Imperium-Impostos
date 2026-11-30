@@ -344,12 +344,12 @@ const html = `<!doctype html>
       </div>
       <div class="screen" id="ncm-screen">
         <h2>Consulta NCM</h2><p>Consulte a classificação oficial ou pesquise sugestões para confirmação.</p>
-        <form id="ncm-form"><input id="ncm" inputmode="numeric" maxlength="8" placeholder="NCM com 8 dígitos" aria-label="NCM"><button>Consultar NCM</button></form>
+        <form id="ncm-form"><input id="ncm" inputmode="text" maxlength="10" placeholder="NCM com 8 dígitos (ex.: 0102.21.10)" aria-label="NCM"><button>Consultar NCM</button></form>
         <form id="ncm-search-form"><input id="ncm-search" placeholder="Descrever produto para sugerir NCM" aria-label="Descrição do produto"><button>Buscar sugestões</button></form>
       </div>
       <div class="screen" id="simulation-screen">
         <h2>Simulação regular</h2><p>Calcule um cenário IBS/CBS com memória de cálculo e identificação de simulação.</p>
-        <form id="simulation-form"><input id="sim-date" type="date" value="2026-11-30" aria-label="Data da operação"><input id="sim-ncm" inputmode="numeric" maxlength="8" placeholder="NCM" aria-label="NCM da simulação"><input id="sim-value" inputmode="decimal" placeholder="Valor decimal (ex.: 100.00)" aria-label="Valor da operação"><input id="sim-origin" maxlength="2" placeholder="UF origem" aria-label="UF de origem"><input id="sim-destination" maxlength="2" placeholder="UF destino" aria-label="UF de destino"><button>Simular IBS/CBS</button></form>
+        <form id="simulation-form"><input id="sim-date" type="date" value="2026-11-30" aria-label="Data da operação"><input id="sim-ncm" inputmode="text" maxlength="10" placeholder="NCM (ex.: 0102.21.10)" aria-label="NCM da simulação"><input id="sim-value" inputmode="decimal" placeholder="Valor decimal (ex.: 100.00)" aria-label="Valor da operação"><input id="sim-origin" maxlength="2" placeholder="UF origem" aria-label="UF de origem"><input id="sim-destination" maxlength="2" placeholder="UF destino" aria-label="UF destino"><button>Simular IBS/CBS</button></form>
       </div>
       <div class="screen" id="history-screen">
         <h2>Histórico auditável</h2><p>Visualize consultas e simulações vinculadas ao cliente e à empresa.</p>
