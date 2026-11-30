@@ -336,7 +336,7 @@ const server = http.createServer(async (req, res) => {
         result.warnings = item ? [] : ["NCM não encontrado no catálogo oficial ativo do TaxEngine."];
       }
     }
-    const consultation = { id: crypto.randomUUID(), type: "NCM_REFERENCE", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: { ncm: result.ncm || null }, result };
+    const consultation = { id: crypto.randomUUID(), type: "NCM_REFERENCE", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: { ncm: result.ncm || null }, result, billingStatus: result.status === "OFFICIAL_CATALOG" ? "BILLABLE" : "NOT_BILLABLE" };
     await appendAudit(consultation);
     res.writeHead(result.valid ? 200 : 422, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
   }
@@ -353,7 +353,7 @@ const server = http.createServer(async (req, res) => {
     const month = query.get("month");
     if (month && !/^\d{4}-\d{2}$/.test(month)) { res.writeHead(422, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "invalid_month" })); return; }
     const rows = (await readAudit()).filter(x => x.companyId === session.companyId && (!month || x.createdAt?.startsWith(month)));
-    const billable = rows.filter(x => x.type === "NCM_REFERENCE" && x.result?.status === "OFFICIAL_CATALOG" || x.type === "SIMULATION" && x.result?.status === "CALCULATED");
+    const billable = rows.filter(x => x.billingStatus === "BILLABLE");
     const byType = rows.reduce((out, row) => { out[row.type] = (out[row.type] || 0) + 1; return out; }, {});
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify({ companyId: session.companyId, month: month || null, total: rows.length, billable: billable.length, notBillable: rows.length - billable.length, byType })); return;
   }
@@ -371,26 +371,26 @@ const server = http.createServer(async (req, res) => {
     const input = await readJson(req);
     const mapped = simulationPayload(input, session);
     if (mapped.error) {
-      const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: "INCOMPLETE", isSimulation: true, engine: null, engineVersion: null, error: mapped.error, warnings: [mapped.message] } };
+      const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: "INCOMPLETE", isSimulation: true, engine: null, engineVersion: null, error: mapped.error, warnings: [mapped.message] }, billingStatus: "NOT_BILLABLE" };
       await appendAudit(consultation); res.writeHead(422, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
     }
     if (taxEngineBaseUrl && (process.env.TAX_ENGINE_AUTH_TOKEN || (process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD))) {
       const upstream = await taxEngineRequest(mapped).catch(() => null);
       if (upstream?.ok) {
         const official = await upstream.json();
-        const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: official.valido_para_simulacao ? "CALCULATED" : "INCOMPLETE", isSimulation: true, engine: "Projeto-Imperium/TaxEngine", engineVersion: official.versao || null, official } };
+        const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: official.valido_para_simulacao ? "CALCULATED" : "INCOMPLETE", isSimulation: true, engine: "Projeto-Imperium/TaxEngine", engineVersion: official.versao || null, official }, billingStatus: official.valido_para_simulacao ? "BILLABLE" : "NOT_BILLABLE" };
         await appendAudit(consultation); res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
       }
       if (upstream) {
         const details = await upstream.json().catch(() => ({}));
-        const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: "INCOMPLETE", isSimulation: true, engine: "Projeto-Imperium/TaxEngine", engineVersion: null, error: "tax_engine_rejected_input", upstreamStatus: upstream.status, details, warnings: ["O motor oficial rejeitou o cenário; nenhum resultado tributário foi apresentado como calculado."] } };
+        const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: "INCOMPLETE", isSimulation: true, engine: "Projeto-Imperium/TaxEngine", engineVersion: null, error: "tax_engine_rejected_input", upstreamStatus: upstream.status, details, warnings: ["O motor oficial rejeitou o cenário; nenhum resultado tributário foi apresentado como calculado."] }, billingStatus: "NOT_BILLABLE" };
         await appendAudit(consultation); res.writeHead(422, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
       }
     }
     const required = ["regime", "referenceDate", "items"];
     const missing = required.filter(key => input?.[key] === undefined || input?.[key] === null || input?.[key] === "");
     const result = { status: missing.length ? "INCOMPLETE" : "UNSUPPORTED", isSimulation: true, engine: null, engineVersion: null, missing, warnings: missing.length ? ["Dados essenciais ausentes; nenhum cálculo foi executado."] : ["O motor oficial para este cenário ainda não está integrado; nenhum cálculo foi executado."] };
-    const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result };
+    const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result, billingStatus: "NOT_BILLABLE" };
     await appendAudit(consultation);
     res.writeHead(missing.length ? 422 : 501, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
   }
@@ -416,7 +416,7 @@ const server = http.createServer(async (req, res) => {
     const month = new URL(req.url, "http://localhost").searchParams.get("month") || new Date().toISOString().slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(month)) { res.writeHead(422, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "invalid_month" })); return; }
     const rows = (await readAudit()).filter(x => x.companyId === session.companyId && x.createdAt?.startsWith(month) && ["NCM_REFERENCE", "SIMULATION"].includes(x.type));
-    const included = rows.filter(x => x.type === "NCM_REFERENCE" || x.result?.status === "CALCULATED");
+    const included = rows.filter(x => x.billingStatus === "BILLABLE");
     const excluded = rows.filter(x => !included.includes(x));
     const report = { month, period: { start: `${month}-01`, end: new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10) }, companyId: session.companyId, totalConsultations: rows.length, included: included.length, excluded: excluded.length, consultations: rows.map(x => ({ id: x.id, type: x.type, createdAt: x.createdAt, status: x.result?.status || "RECORDED" })) };
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(report)); return;
