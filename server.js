@@ -12,6 +12,13 @@ const ncmSourceFile = process.env.NCM_SOURCE_FILE || "/var/lib/imperium-impostos
 let taxEngineCookie = "";
 let taxEngineAccessToken = "";
 let ncmCatalogPromise;
+let auditMutationLock = Promise.resolve();
+
+function withAuditLock(task) {
+  const run = auditMutationLock.then(task, task);
+  auditMutationLock = run.catch(() => {});
+  return run;
+}
 
 async function billingAuth(req, res, path, method = "GET") {
   const headers = { accept: "application/json" };
@@ -137,19 +144,23 @@ async function readAudit() {
 }
 
 async function appendAudit(item) {
-  const rows = await readAudit();
-  rows.push(item);
-  await fs.mkdir(new URL(".", `file://${auditFile}`).pathname, { recursive: true }).catch(() => {});
-  await fs.writeFile(auditFile, JSON.stringify(rows, null, 2), { mode: 0o640 });
+  return withAuditLock(async () => {
+    const rows = await readAudit();
+    rows.push(item);
+    await fs.mkdir(new URL(".", `file://${auditFile}`).pathname, { recursive: true }).catch(() => {});
+    await fs.writeFile(auditFile, JSON.stringify(rows, null, 2), { mode: 0o640 });
+  });
 }
 
 async function updateAudit(predicate, update) {
-  const rows = await readAudit();
-  let changed = 0;
-  for (const row of rows) if (predicate(row)) { Object.assign(row, update(row)); changed++; }
-  await fs.mkdir(new URL(".", `file://${auditFile}`).pathname, { recursive: true }).catch(() => {});
-  await fs.writeFile(auditFile, JSON.stringify(rows, null, 2), { mode: 0o640 });
-  return changed;
+  return withAuditLock(async () => {
+    const rows = await readAudit();
+    let changed = 0;
+    for (const row of rows) if (predicate(row)) { Object.assign(row, update(row)); changed++; }
+    await fs.mkdir(new URL(".", `file://${auditFile}`).pathname, { recursive: true }).catch(() => {});
+    await fs.writeFile(auditFile, JSON.stringify(rows, null, 2), { mode: 0o640 });
+    return changed;
+  });
 }
 
 function billingPolicy() {
