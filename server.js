@@ -76,6 +76,7 @@ const server = http.createServer((req, res) => {
   if (req.url === "/api/auth/login" && req.method === "POST") return billingAuth(req, res, "/api/auth/login", "POST");
   if (req.url === "/api/auth/me" && req.method === "GET") return billingAuth(req, res, "/api/auth/me");
   if (req.url === "/api/auth/logout" && req.method === "POST") return billingAuth(req, res, "/api/auth/logout", "POST");
+  if (req.url.startsWith("/api/portal/")) return billingAuth(req, res, req.url, req.method);
   if (req.url === "/health" || req.url === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, service: "impostos", version }));
