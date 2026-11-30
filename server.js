@@ -235,7 +235,17 @@ async function officialNcmSuggestions(query) {
   const catalog = await ncmCatalogPromise;
   const term = String(query || "").trim().toLocaleLowerCase("pt-BR");
   if (term.length < 3 || !catalog?.Nomenclaturas) return [];
-  return catalog.Nomenclaturas.filter(row => String(row.Descricao || "").toLocaleLowerCase("pt-BR").includes(term)).slice(0, 20).map(row => ({
+  const ranked = catalog.Nomenclaturas.filter(row => String(row.Descricao || "").toLocaleLowerCase("pt-BR").includes(term)).sort((left, right) => {
+    const score = (row) => {
+      const description = String(row.Descricao || "").toLocaleLowerCase("pt-BR");
+      let value = description === term ? 100 : 0;
+      value += description.startsWith(term) ? 20 : 0;
+      value -= /(semeadura|sementeira|semente)/i.test(description) ? 30 : 0;
+      return value;
+    };
+    return score(right) - score(left);
+  }).slice(0, 20);
+  return ranked.map(row => ({
     code: String(row.Codigo || "").replace(/\D/g, ""), officialCode: row.Codigo || null, description: row.Descricao || null,
     validity: { start: row.Data_Inicio || null, end: row.Data_Fim || null }, source: { system: "Portal Único Siscomex", update: catalog.Data_Ultima_Atualizacao_NCM || null, act: catalog.Ato || null },
     status: "SUGGESTION_ONLY", requiresConfirmation: true, supported: false
