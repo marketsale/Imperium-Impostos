@@ -65,6 +65,17 @@ function ncmResult(code) {
   };
 }
 
+function reportPdf(item) {
+  const esc = value => String(value ?? "").replace(/\\/g, "\\\\").replace(/[()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "?");
+  const lines = ["IMPERIUM IMPOSTOS", `Consulta: ${item.id}`, `Tipo: ${item.type}`, `Empresa: ${item.companyId}`, `Data: ${item.createdAt}`, `Status: ${item.result?.status || "REGISTRADA"}`, `Entrada: ${JSON.stringify(item.input || {})}`, `Avisos: ${(item.result?.warnings || []).join(" | ")}`, "Material explicativo e simulado; não é parecer vinculante."];
+  const stream = ["BT", "/F1 11 Tf", "50 790 Td", ...lines.map((line, i) => `${i ? "0 -20 Td" : ""} (${esc(line)}) Tj`), "ET"].join("\n");
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>", `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  let pdf = "%PDF-1.4\n"; const offsets = [0];
+  objects.forEach((object, index) => { offsets.push(Buffer.byteLength(pdf)); pdf += `${index + 1} 0 obj\n${object}\nendobj\n`; });
+  const xref = Buffer.byteLength(pdf); pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.slice(1).map(offset => String(offset).padStart(10, "0") + " 00000 n ").join("\n")}\ntrailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(pdf, "binary");
+}
+
 const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -197,6 +208,14 @@ const server = http.createServer(async (req, res) => {
     const excluded = rows.filter(x => !included.includes(x));
     const report = { month, period: { start: `${month}-01`, end: new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10) }, companyId: session.companyId, totalConsultations: rows.length, included: included.length, excluded: excluded.length, consultations: rows.map(x => ({ id: x.id, type: x.type, createdAt: x.createdAt, status: x.result?.status || "RECORDED" })) };
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(report)); return;
+  }
+  if (req.url.startsWith("/api/reports/") && req.url.endsWith(".pdf") && req.method === "GET") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const id = req.url.slice("/api/reports/".length, -4);
+    const item = (await readAudit()).find(x => x.id === id && x.companyId === session.companyId);
+    if (!item) { res.writeHead(404, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "consultation_not_found" })); return; }
+    const pdf = reportPdf(item); res.writeHead(200, { "content-type": "application/pdf", "content-disposition": `attachment; filename="${id}.pdf"`, "content-length": pdf.length }); res.end(pdf); return;
   }
   if (req.url === "/health" || req.url === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
