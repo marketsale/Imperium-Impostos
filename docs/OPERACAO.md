@@ -1,0 +1,35 @@
+# Operação atual
+
+## Publicação
+
+- URL: `https://impostos.imperiummarecontabil.com.br`
+- Serviço: `imperium-impostos`
+- Diretório: `/opt/imperium-impostos`
+- Porta local: `127.0.0.1:3002`
+- Usuário do serviço: `imperium-impostos`
+- Health check: `/api/health`
+- Dados auditáveis: `/var/lib/imperium-impostos/consultations.json`
+
+O proxy usa HTTPS no Nginx e o serviço de cobrança permanece isolado em `127.0.0.1:3001`.
+
+## Contratos publicados
+
+- `POST /api/portal/request-code` e `POST /api/portal/verify-code`: reutilizados do portal de clientes do sistema de boletos.
+- `GET /api/ncm?code=XXXXXXXX`: consulta estrutural autenticada, sem inventar tratamento fiscal.
+- `GET /api/consultations`: histórico da empresa autenticada.
+- `GET /api/consultations/:id`: consulta individual isolada por empresa.
+- `POST /api/simulations`: contrato fail-closed; retorna `INCOMPLETE` ou `UNSUPPORTED` sem calcular quando não há motor oficial.
+- `POST /api/billing/charges`: ponte idempotente para o sistema de cobrança.
+- `GET /api/billing/close-preview?month=YYYY-MM`: prévia mensal sem emissão automática.
+- `GET /api/reports/:id.pdf`: comprovante regenerável da consulta original.
+
+## Gates ainda obrigatórios antes de ativação fiscal/financeira
+
+1. Cadastrar fonte oficial versionada de NCM, CST/cClassTrib, vigência e fundamentos.
+2. Integrar motor oficial regular e Simples Nacional com contrato de versão e cobertura.
+3. Definir preços, unidade faturável, planos, franquias, excedentes e política de repetição técnica.
+4. Homologar payload e idempotência contra o `Imperium-Boletos` com dados de teste.
+5. Implementar fechamento automático somente após prévia, aprovação e reprocessamento seguro.
+6. Adicionar testes de isolamento, concorrência, recuperação e restauração do histórico.
+
+Enquanto esses gates não forem satisfeitos, resultados sem fonte/motor permanecem explicitamente não suportados e o fechamento permanece somente em prévia.
