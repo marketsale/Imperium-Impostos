@@ -19,6 +19,24 @@ O proxy usa HTTPS no Nginx e o serviço de cobrança permanece isolado em `127.0
 - `GET /api/consultations`: histórico da empresa autenticada.
 - `GET /api/consultations/:id`: consulta individual isolada por empresa.
 - `POST /api/simulations`: contrato fail-closed; retorna `INCOMPLETE` ou `UNSUPPORTED` sem calcular quando não há motor oficial.
+
+## Contrato da simulação IBS/CBS
+
+O primeiro cenário integrado aceita exatamente um item e exige o vínculo explícito entre o cliente do boleto e a empresa numérica do TaxEngine. O portal não converte `companyId` textual automaticamente.
+
+Exemplo mínimo (valores monetários como strings decimais):
+
+```json
+{
+  "taxEngineEmpresaId": 1,
+  "referenceDate": "2026-11-30",
+  "items": [{"ncm": "01012100", "value": "100.00"}],
+  "ufOrigem": "SP",
+  "ufDestino": "SP"
+}
+```
+
+O adaptador converte o contrato para `TaxIbsCbsAmountRequest` do `Projeto-Imperium/TaxEngine`, incluindo IBS/CBS, contexto econômico, candidatos e descartadas. Falhas de validação ou rejeição do motor ficam registradas no histórico como `INCOMPLETE`; nunca são apresentadas como cálculo concluído.
 - `POST /api/billing/charges`: ponte idempotente para o sistema de cobrança.
 - `GET /api/billing/close-preview?month=YYYY-MM`: prévia mensal sem emissão automática.
 - `GET /api/reports/:id.pdf`: comprovante regenerável da consulta original.
