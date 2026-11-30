@@ -5,7 +5,8 @@
   "description": "Portal de consultas e simulações IBS/CBS",
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "smoke": "node scripts/smoke.mjs"
   },
   "engines": {
     "node": ">=20"
