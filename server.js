@@ -89,9 +89,9 @@ function simulationPayload(input, session) {
   }
   const item = items[0] || {};
   const date = String(input.referenceDate || "");
-  const ncm = String(item.ncm || item.ncmCodigo || "").replace(/\\D/g, "");
+  const ncm = String(item.ncm || item.ncmCodigo || "").replace(/\D/g, "");
   const value = item.value ?? item.valorOperacao ?? item.valor;
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !/^\\d{8}$/.test(ncm) || value === undefined || value === null || value === "") {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{8}$/.test(ncm) || value === undefined || value === null || value === "") {
     return { error: "simulation_input_incomplete", message: "Informe referenceDate, NCM com 8 dígitos e valor do item." };
   }
   if (typeof value === "number" || String(value).includes(",") || String(value).includes("R$")) {
