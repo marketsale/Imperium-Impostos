@@ -51,6 +51,8 @@ Exemplo mínimo (valores monetários como strings decimais):
 ```
 
 O adaptador converte o contrato para `TaxIbsCbsAmountRequest` do `Projeto-Imperium/TaxEngine`, incluindo IBS/CBS, contexto econômico, candidatos e descartadas. Falhas de validação ou rejeição do motor ficam registradas no histórico como `INCOMPLETE`; nunca são apresentadas como cálculo concluído.
+
+Cada registro mantém `billingStatus`: `BILLABLE` somente quando há resposta válida de uma fonte/motor suportado; falhas, sugestões e cenários não suportados ficam `NOT_BILLABLE`.
 - `POST /api/billing/charges`: ponte idempotente para o sistema de cobrança.
 - `GET /api/billing/close-preview?month=YYYY-MM`: prévia mensal sem emissão automática.
 - `GET /api/reports/:id.pdf`: comprovante regenerável da consulta original.
