@@ -6,6 +6,7 @@ const port = Number(process.env.PORT || 3002);
 const version = process.env.APP_VERSION || "0.1.0";
 const billingBaseUrl = process.env.BILLING_BASE_URL || "http://127.0.0.1:3001";
 const auditFile = process.env.AUDIT_FILE || "/var/lib/imperium-impostos/consultations.json";
+const taxEngineBaseUrl = process.env.TAX_ENGINE_BASE_URL || "";
 
 async function billingAuth(req, res, path, method = "GET") {
   const headers = { accept: "application/json" };
@@ -183,6 +184,14 @@ const server = http.createServer(async (req, res) => {
     const session = await billingSession(req).catch(() => null);
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
     const input = await readJson(req);
+    if (taxEngineBaseUrl && process.env.TAX_ENGINE_AUTH_TOKEN) {
+      const upstream = await fetch(`${taxEngineBaseUrl.replace(/\/$/, "")}/motor-tributario/calcular-ibs-cbs`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.TAX_ENGINE_AUTH_TOKEN}` }, body: JSON.stringify(input || {}) }).catch(() => null);
+      if (upstream?.ok) {
+        const official = await upstream.json();
+        const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: official.valido_para_simulacao ? "CALCULATED" : "INCOMPLETE", isSimulation: true, engine: "Projeto-Imperium/TaxEngine", engineVersion: official.versao || null, official } };
+        await appendAudit(consultation); res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
+      }
+    }
     const required = ["regime", "referenceDate", "items"];
     const missing = required.filter(key => input?.[key] === undefined || input?.[key] === null || input?.[key] === "");
     const result = { status: missing.length ? "INCOMPLETE" : "UNSUPPORTED", isSimulation: true, engine: null, engineVersion: null, missing, warnings: missing.length ? ["Dados essenciais ausentes; nenhum cálculo foi executado."] : ["O motor oficial para este cenário ainda não está integrado; nenhum cálculo foi executado."] };
