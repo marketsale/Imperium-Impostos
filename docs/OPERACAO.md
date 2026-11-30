@@ -17,6 +17,8 @@ O catálogo NCM é armazenado em `/var/lib/imperium-impostos/ncm-official.json`,
 
 O histórico é copiado diariamente pelo timer `imperium-impostos-backup.timer` para `/var/backups/imperium-impostos`, com retenção local de 14 dias. O serviço de backup foi executado com sucesso na homologação.
 
+O timer `imperium-impostos-monitor.timer` verifica `/api/ready` a cada cinco minutos e registra `readiness-ok` ou `readiness-failed` no journal. A restauração foi validada em cópia temporária do backup mais recente, sem sobrescrever o histórico ativo.
+
 Deploy controlado: validar `node --check server.js`, publicar o commit no repositório, copiar o artefato para `/opt/imperium-impostos`, reiniciar `imperium-impostos`, verificar `/api/health` e `/api/ready`, e preservar o arquivo anterior para rollback.
 
 ## Contratos publicados
