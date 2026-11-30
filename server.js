@@ -7,8 +7,10 @@ const version = process.env.APP_VERSION || "0.1.0";
 const billingBaseUrl = process.env.BILLING_BASE_URL || "http://127.0.0.1:3001";
 const auditFile = process.env.AUDIT_FILE || "/var/lib/imperium-impostos/consultations.json";
 const taxEngineBaseUrl = process.env.TAX_ENGINE_BASE_URL || "";
+const ncmSourceUrl = process.env.NCM_SOURCE_URL || "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json?perfil=PUBLICO";
 let taxEngineCookie = "";
 let taxEngineAccessToken = "";
+let ncmCatalogPromise;
 
 async function billingAuth(req, res, path, method = "GET") {
   const headers = { accept: "application/json" };
@@ -154,6 +156,25 @@ function ncmResult(code) {
   };
 }
 
+async function officialNcmResult(ncm) {
+  if (!ncmCatalogPromise) {
+    ncmCatalogPromise = fetch(ncmSourceUrl, { signal: AbortSignal.timeout(10000) }).then(response => response.ok ? response.json() : null).catch(() => null);
+  }
+  const catalog = await ncmCatalogPromise;
+  const item = catalog?.Nomenclaturas?.find(row => String(row.Codigo || "").replace(/\D/g, "") === ncm);
+  if (!item) return null;
+  return {
+    status: "OFFICIAL_CATALOG",
+    source: { system: "Portal Único Siscomex", update: catalog.Data_Ultima_Atualizacao_NCM || null, act: catalog.Ato || null },
+    description: item.Descricao || null,
+    validity: { start: item.Data_Inicio || null, end: item.Data_Fim || null },
+    officialCode: item.Codigo || ncm,
+    treatment: null,
+    supported: true,
+    warnings: ["A descrição e a vigência foram obtidas da tabela oficial; tratamento IBS/CBS depende de regra específica aplicável ao cenário."]
+  };
+}
+
 function reportPdf(item) {
   const esc = value => String(value ?? "").replace(/\\/g, "\\\\").replace(/[()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "?");
   const lines = ["IMPERIUM IMPOSTOS", `Consulta: ${item.id}`, `Tipo: ${item.type}`, `Empresa: ${item.companyId}`, `Data: ${item.createdAt}`, `Status: ${item.result?.status || "REGISTRADA"}`, `Entrada: ${JSON.stringify(item.input || {})}`, `Avisos: ${(item.result?.warnings || []).join(" | ")}`, "Material explicativo e simulado; não é parecer vinculante."];
@@ -250,6 +271,10 @@ const server = http.createServer(async (req, res) => {
     const session = await billingSession(req).catch(() => null);
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
     const result = ncmResult(new URL(req.url, "http://localhost").searchParams.get("code"));
+    if (result.valid) {
+      const official = await officialNcmResult(result.ncm);
+      if (official) Object.assign(result, official);
+    }
     if (result.valid && taxEngineBaseUrl && (process.env.TAX_ENGINE_AUTH_TOKEN || (process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD))) {
       const officialResponse = await taxEngineGet(`/ncms?codigo=${encodeURIComponent(result.ncm)}&ativo=true&page=1&page_size=1`).catch(() => null);
       if (officialResponse?.ok) {
