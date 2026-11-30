@@ -57,6 +57,53 @@ async function taxEngineRequest(payload) {
   return fetch(`${base}/motor-tributario/calcular-ibs-cbs`, { method: "POST", headers, body: JSON.stringify(payload || {}) });
 }
 
+function simulationPayload(input) {
+  if (!input || typeof input !== "object") return { error: "invalid_payload" };
+  const items = Array.isArray(input.items) ? input.items : [];
+  if (!Number.isInteger(Number(input.taxEngineEmpresaId)) || Number(input.taxEngineEmpresaId) <= 0) {
+    return { error: "tax_engine_company_mapping_required", message: "Informe taxEngineEmpresaId para vincular a empresa do TaxEngine." };
+  }
+  if (items.length !== 1) {
+    return { error: "single_item_scenario_required", message: "A primeira integração suporta exatamente um item por simulação." };
+  }
+  const item = items[0] || {};
+  const date = String(input.referenceDate || "");
+  const ncm = String(item.ncm || item.ncmCodigo || "").replace(/\\D/g, "");
+  const value = item.value ?? item.valorOperacao ?? item.valor;
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !/^\\d{8}$/.test(ncm) || value === undefined || value === null || value === "") {
+    return { error: "simulation_input_incomplete", message: "Informe referenceDate, NCM com 8 dígitos e valor do item." };
+  }
+  if (typeof value === "number" || String(value).includes(",") || String(value).includes("R$")) {
+    return { error: "money_must_be_decimal_string", message: "Valores monetários devem ser strings decimais, sem formatação." };
+  }
+  const context = {
+    empresa_id: Number(input.taxEngineEmpresaId),
+    data_operacao: date,
+    ncm_codigo: ncm,
+    uf_origem: item.ufOrigem || input.ufOrigem || null,
+    uf_destino: item.ufDestino || input.ufDestino || null,
+    valor_operacao: String(value),
+    tipo_operacao: input.operationType || null,
+    direcao_operacao: input.operationDirection || null,
+    finalidade_operacao: input.operationPurpose || null,
+    consumidor_final: input.finalConsumer ?? null,
+    contribuinte_destino: input.destinationTaxpayer ?? null
+  };
+  return {
+    empresa_id: context.empresa_id,
+    data_operacao: context.data_operacao,
+    ncm_codigo: context.ncm_codigo,
+    uf_origem: context.uf_origem,
+    uf_destino: context.uf_destino,
+    valor_operacao: context.valor_operacao,
+    tributos: ["IBS", "CBS"],
+    contexto_economico: { valor_operacao: context.valor_operacao, valor_produtos: String(value) },
+    incluir_memoria: true,
+    incluir_candidatos: true,
+    incluir_descartadas: true
+  };
+}
+
 async function readAudit() {
   try { return JSON.parse(await fs.readFile(auditFile, "utf8")); } catch { return []; }
 }
@@ -204,12 +251,22 @@ const server = http.createServer(async (req, res) => {
     const session = await billingSession(req).catch(() => null);
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
     const input = await readJson(req);
+    const mapped = simulationPayload(input);
+    if (mapped.error) {
+      const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: "INCOMPLETE", isSimulation: true, engine: null, engineVersion: null, error: mapped.error, warnings: [mapped.message] } };
+      await appendAudit(consultation); res.writeHead(422, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
+    }
     if (taxEngineBaseUrl && (process.env.TAX_ENGINE_AUTH_TOKEN || (process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD))) {
-      const upstream = await taxEngineRequest(input).catch(() => null);
+      const upstream = await taxEngineRequest(mapped).catch(() => null);
       if (upstream?.ok) {
         const official = await upstream.json();
         const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: official.valido_para_simulacao ? "CALCULATED" : "INCOMPLETE", isSimulation: true, engine: "Projeto-Imperium/TaxEngine", engineVersion: official.versao || null, official } };
         await appendAudit(consultation); res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
+      }
+      if (upstream) {
+        const details = await upstream.json().catch(() => ({}));
+        const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: "INCOMPLETE", isSimulation: true, engine: "Projeto-Imperium/TaxEngine", engineVersion: null, error: "tax_engine_rejected_input", upstreamStatus: upstream.status, details, warnings: ["O motor oficial rejeitou o cenário; nenhum resultado tributário foi apresentado como calculado."] } };
+        await appendAudit(consultation); res.writeHead(422, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
       }
     }
     const required = ["regime", "referenceDate", "items"];
