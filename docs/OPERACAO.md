@@ -38,6 +38,7 @@ Exemplo mínimo (valores monetários como strings decimais):
 ```json
 {
   "taxEngineEmpresaId": 1,
+  "regime": "REGULAR",
   "referenceDate": "2026-11-30",
   "items": [{"ncm": "01012100", "value": "100.00"}],
   "ufOrigem": "SP",

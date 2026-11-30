@@ -80,6 +80,9 @@ async function taxEngineGet(path) {
 function simulationPayload(input, session) {
   if (!input || typeof input !== "object") return { error: "invalid_payload" };
   const items = Array.isArray(input.items) ? input.items : [];
+  const regime = String(input.regime || "").toUpperCase();
+  if (!regime) return { error: "regime_required", message: "Informe o regime tributário do cenário." };
+  if (!["REGULAR", "REGIME_REGULAR"].includes(regime)) return { error: "regime_not_supported", message: "Este cenário integrado cobre somente o regime regular; Simples Nacional permanece explicitamente não suportado." };
   let mappedCompanyId = input.taxEngineEmpresaId;
   if (!mappedCompanyId && process.env.TAX_ENGINE_COMPANY_MAP_JSON) {
     try { mappedCompanyId = JSON.parse(process.env.TAX_ENGINE_COMPANY_MAP_JSON)[session?.companyId]; } catch { mappedCompanyId = null; }
@@ -110,6 +113,7 @@ function simulationPayload(input, session) {
     tipo_operacao: input.operationType || null,
     direcao_operacao: input.operationDirection || null,
     finalidade_operacao: input.operationPurpose || null,
+    regime_tributario_id: input.regimeTributarioId || null,
     consumidor_final: input.finalConsumer ?? null,
     contribuinte_destino: input.destinationTaxpayer ?? null
   };
