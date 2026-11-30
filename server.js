@@ -140,7 +140,10 @@ function simulationPayload(input, session) {
 }
 
 async function readAudit() {
-  try { return JSON.parse(await fs.readFile(auditFile, "utf8")); } catch { return []; }
+  try {
+    const rows = JSON.parse(await fs.readFile(auditFile, "utf8"));
+    return rows.map(row => row.billingStatus ? row : ({ ...row, billingStatus: row.type === "NCM_REFERENCE" && row.result?.status === "OFFICIAL_CATALOG" || row.type === "SIMULATION" && row.result?.status === "CALCULATED" ? "BILLABLE" : "NOT_BILLABLE" }));
+  } catch { return []; }
 }
 
 async function appendAudit(item) {
