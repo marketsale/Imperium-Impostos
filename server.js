@@ -311,6 +311,9 @@ const html = `<!doctype html>
     .detail-card dt { color: #64718b; }
     .detail-card dd { margin: 0; }
     .detail-warning { margin-top: 14px !important; padding-top: 12px; border-top: 1px solid #e3e9f2; font-size: .7rem !important; }
+    .detail-card h3 { margin: 16px 0 8px; font-size: .82rem; }
+    .rule-list { display: grid; gap: 7px; }
+    .rule { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 9px; border: 1px solid #e0e7f2; border-radius: 8px; font-size: .7rem; }
     footer { margin-top: 28px; color: #64718b; font-size: .78rem; }
     @media (max-width: 700px) { header, section { padding: 30px 26px; } .grid { grid-template-columns: 1fr; } }
   </style>
@@ -385,7 +388,9 @@ const html = `<!doctype html>
       if (!response.ok) { result.textContent = data.error || data.message || 'Não foi possível consultar.'; return; }
       const item = data.result || {};
       const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
-      result.innerHTML = '<div class="detail-card"><div class="detail-heading"><strong>NCM ' + escapeHtml(item.officialCode || item.ncm) + '</strong><span class="badge">' + escapeHtml(item.status || 'CONSULTADO') + '</span></div><p class="detail-description">' + escapeHtml(item.description || 'Descrição não informada') + '</p><dl><dt>Fonte</dt><dd>' + escapeHtml(item.source?.system || 'Não informada') + '</dd><dt>Vigência</dt><dd>' + escapeHtml(item.validity?.start || 'não informada') + ' a ' + escapeHtml(item.validity?.end || 'não informada') + '</dd></dl><p class="detail-warning">' + escapeHtml((item.warnings || [])[0] || 'Tratamento tributário depende do cenário.') + '</p></div>';
+      const rules = item.treatment?.rules || [];
+      const ruleList = rules.length ? '<h3>Tratamento IBS/CBS</h3><div class="rule-list">' + rules.map((rule) => '<div class="rule"><strong>CST ' + escapeHtml(rule.cst_ibs_cbs || rule.cst || 'não informado') + '</strong><span>cClassTrib: ' + escapeHtml(rule.cclasstrib || 'não informado') + '</span><span>Redução IBS: ' + escapeHtml(rule.reducao_ibs_pct || '0') + '%</span><span>Redução CBS: ' + escapeHtml(rule.reducao_cbs_pct || '0') + '%</span><span>Artigo: ' + escapeHtml(rule.fundamento_legal || 'não informado') + '</span><span>Anexo: ' + escapeHtml(rule.anexo || 'não informado') + '</span><span>Item: ' + escapeHtml(rule.item_anexo || 'não informado') + '</span><span>Condição: ' + escapeHtml(rule.condicao_anexo || 'não informada') + '</span></div>').join('') + '</div>' : '<p class="detail-warning">Tratamento IBS/CBS não cadastrado para este NCM.</p>';
+      result.innerHTML = '<div class="detail-card"><div class="detail-heading"><strong>NCM ' + escapeHtml(item.officialCode || item.ncm) + '</strong><span class="badge">' + escapeHtml(item.status || 'CONSULTADO') + '</span></div><p class="detail-description">' + escapeHtml(item.description || 'Descrição não informada') + '</p><dl><dt>Fonte</dt><dd>' + escapeHtml(item.source?.system || 'Não informada') + '</dd><dt>Vigência</dt><dd>' + escapeHtml(item.validity?.start || 'não informada') + ' a ' + escapeHtml(item.validity?.end || 'não informada') + '</dd></dl>' + ruleList + '<p class="detail-warning">' + escapeHtml((item.warnings || [])[0] || 'Tratamento tributário depende do cenário.') + '</p></div>';
     });
     document.querySelector('#ncm-search-form').addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -466,6 +471,16 @@ const server = http.createServer(async (req, res) => {
         result.status = item ? "OFFICIAL_CATALOG" : "NOT_FOUND";
         result.supported = Boolean(item);
         result.warnings = item ? [] : ["NCM não encontrado no catálogo oficial ativo do TaxEngine."];
+      }
+    }
+    if (result.valid && taxEngineBaseUrl && (process.env.TAX_ENGINE_AUTH_TOKEN || (process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD))) {
+      const catalogResponse = await taxEngineGet(`/api/admin/catalog/lookup?ncm=${encodeURIComponent(result.ncm)}`).catch(() => null);
+      if (catalogResponse?.ok) {
+        const catalogResult = await catalogResponse.json().catch(() => null);
+        if (catalogResult?.matches?.length) {
+          result.treatment = { source: "TaxEngine", versionId: catalogResult.versionId, rules: catalogResult.matches };
+          result.warnings = ["CST IBS/CBS, cClassTrib e reduções foram obtidos da versão ativa do TaxEngine."];
+        }
       }
     }
     const consultation = { id: crypto.randomUUID(), type: "NCM_REFERENCE", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: { ncm: result.ncm || null }, result, billingStatus: result.status === "OFFICIAL_CATALOG" ? "BILLABLE" : "NOT_BILLABLE" };
