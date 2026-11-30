@@ -2,6 +2,30 @@ import http from "node:http";
 
 const port = Number(process.env.PORT || 3002);
 const version = process.env.APP_VERSION || "0.1.0";
+const billingBaseUrl = process.env.BILLING_BASE_URL || "http://127.0.0.1:3001";
+
+async function billingAuth(req, res, path, method = "GET") {
+  const headers = { accept: "application/json" };
+  if (req.headers.cookie) headers.cookie = req.headers.cookie;
+  let body;
+  if (method === "POST") {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    body = Buffer.concat(chunks);
+    headers["content-type"] = "application/json";
+  }
+  try {
+    const upstream = await fetch(`${billingBaseUrl}${path}`, { method, headers, body });
+    const responseBody = await upstream.arrayBuffer();
+    const setCookie = upstream.headers.get("set-cookie");
+    if (setCookie) res.setHeader("set-cookie", setCookie);
+    res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") || "application/json" });
+    res.end(Buffer.from(responseBody));
+  } catch {
+    res.writeHead(503, { "content-type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ error: "billing_authentication_unavailable" }));
+  }
+}
 
 const html = `<!doctype html>
 <html lang="pt-BR">
@@ -49,6 +73,9 @@ const html = `<!doctype html>
 </html>`;
 
 const server = http.createServer((req, res) => {
+  if (req.url === "/api/auth/login" && req.method === "POST") return billingAuth(req, res, "/api/auth/login", "POST");
+  if (req.url === "/api/auth/me" && req.method === "GET") return billingAuth(req, res, "/api/auth/me");
+  if (req.url === "/api/auth/logout" && req.method === "POST") return billingAuth(req, res, "/api/auth/logout", "POST");
   if (req.url === "/health" || req.url === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, service: "impostos", version }));
