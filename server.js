@@ -7,6 +7,7 @@ const version = process.env.APP_VERSION || "0.1.0";
 const billingBaseUrl = process.env.BILLING_BASE_URL || "http://127.0.0.1:3001";
 const auditFile = process.env.AUDIT_FILE || "/var/lib/imperium-impostos/consultations.json";
 const taxEngineBaseUrl = process.env.TAX_ENGINE_BASE_URL || "";
+let taxEngineCookie = "";
 
 async function billingAuth(req, res, path, method = "GET") {
   const headers = { accept: "application/json" };
@@ -35,6 +36,23 @@ async function billingSession(req) {
   const upstream = await fetch(`${billingBaseUrl}/api/auth/me`, { headers: { cookie: req.headers.cookie || "" } });
   if (!upstream.ok) return null;
   return upstream.json();
+}
+
+async function taxEngineRequest(payload) {
+  if (!taxEngineBaseUrl) return null;
+  const base = taxEngineBaseUrl.replace(/\/$/, "");
+  let headers = { "content-type": "application/json" };
+  if (process.env.TAX_ENGINE_AUTH_TOKEN) headers.authorization = `Bearer ${process.env.TAX_ENGINE_AUTH_TOKEN}`;
+  else {
+    if (!taxEngineCookie && process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD) {
+      const login = await fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: process.env.TAX_ENGINE_EMAIL, password: process.env.TAX_ENGINE_PASSWORD }) });
+      if (!login.ok) return null;
+      taxEngineCookie = login.headers.get("set-cookie") || "";
+    }
+    if (!taxEngineCookie) return null;
+    headers.cookie = taxEngineCookie;
+  }
+  return fetch(`${base}/motor-tributario/calcular-ibs-cbs`, { method: "POST", headers, body: JSON.stringify(payload || {}) });
 }
 
 async function readAudit() {
@@ -184,8 +202,8 @@ const server = http.createServer(async (req, res) => {
     const session = await billingSession(req).catch(() => null);
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
     const input = await readJson(req);
-    if (taxEngineBaseUrl && process.env.TAX_ENGINE_AUTH_TOKEN) {
-      const upstream = await fetch(`${taxEngineBaseUrl.replace(/\/$/, "")}/motor-tributario/calcular-ibs-cbs`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.TAX_ENGINE_AUTH_TOKEN}` }, body: JSON.stringify(input || {}) }).catch(() => null);
+    if (taxEngineBaseUrl && (process.env.TAX_ENGINE_AUTH_TOKEN || (process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD))) {
+      const upstream = await taxEngineRequest(input).catch(() => null);
       if (upstream?.ok) {
         const official = await upstream.json();
         const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result: { status: official.valido_para_simulacao ? "CALCULATED" : "INCOMPLETE", isSimulation: true, engine: "Projeto-Imperium/TaxEngine", engineVersion: official.versao || null, official } };
