@@ -14,14 +14,15 @@ const html = `<!doctype html>
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
     main { width: min(920px, calc(100% - 40px)); background: white; border: 1px solid #dbe3f0; border-radius: 22px; box-shadow: 0 18px 50px #17233f18; overflow: hidden; }
     header { background: linear-gradient(135deg, #16294f, #23447d); color: white; padding: 46px 52px; }
-    header small { letter-spacing: .18em; text-transform: uppercase; color: #d9e5ff; }
-    h1 { font-size: clamp(2.2rem, 6vw, 4rem); margin: 12px 0; }
-    header p { max-width: 640px; font-size: 1.1rem; line-height: 1.6; color: #e4edff; }
+    header small { letter-spacing: .16em; font-size: .82rem; text-transform: uppercase; color: #d9e5ff; }
+    h1 { font-size: clamp(1.8rem, 4.5vw, 3.2rem); margin: 10px 0; }
+    header p { max-width: 640px; font-size: .96rem; line-height: 1.55; color: #e4edff; }
     section { padding: 34px 52px 44px; }
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 26px; }
     .card { border: 1px solid #e0e7f2; border-radius: 14px; padding: 20px; background: #fbfcff; }
-    .card strong { display: block; margin-bottom: 8px; }
-    .status { display: inline-flex; gap: 8px; align-items: center; color: #16734a; font-weight: 650; }
+    .card { font-size: .94rem; }
+    .card strong { display: block; margin-bottom: 8px; font-size: .98rem; }
+    .status { display: inline-flex; gap: 8px; align-items: center; color: #16734a; font-size: .94rem; font-weight: 650; }
     .dot { width: 9px; height: 9px; border-radius: 50%; background: #21a366; }
     footer { margin-top: 28px; color: #64718b; font-size: .9rem; }
     @media (max-width: 700px) { header, section { padding: 30px 26px; } .grid { grid-template-columns: 1fr; } }
