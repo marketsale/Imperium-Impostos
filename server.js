@@ -474,7 +474,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (result.valid && taxEngineBaseUrl && (process.env.TAX_ENGINE_AUTH_TOKEN || (process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD))) {
-      const catalogResponse = await taxEngineGet(`/api/admin/catalog/lookup?ncm=${encodeURIComponent(result.ncm)}`).catch(() => null);
+      const catalogResponse = await fetch(`${taxEngineBaseUrl.replace(/\/$/, "")}/api/admin/catalog/public-lookup?ncm=${encodeURIComponent(result.ncm)}`).catch(() => null);
       if (catalogResponse?.ok) {
         const catalogResult = await catalogResponse.json().catch(() => null);
         if (catalogResult?.matches?.length) {
