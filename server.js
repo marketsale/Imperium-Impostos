@@ -47,6 +47,12 @@ async function appendAudit(item) {
   await fs.writeFile(auditFile, JSON.stringify(rows, null, 2), { mode: 0o640 });
 }
 
+async function readJson(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { return null; }
+}
+
 function ncmResult(code) {
   const ncm = String(code || "").replace(/\D/g, "");
   if (!/^\d{8}$/.test(ncm)) return { valid: false, status: "INVALID_INPUT", message: "Informe um NCM com 8 dígitos." };
@@ -140,6 +146,17 @@ const server = http.createServer(async (req, res) => {
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
     const rows = (await readAudit()).filter(x => x.companyId === session.companyId);
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(rows)); return;
+  }
+  if (req.url === "/api/simulations" && req.method === "POST") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const input = await readJson(req);
+    const required = ["regime", "referenceDate", "items"];
+    const missing = required.filter(key => input?.[key] === undefined || input?.[key] === null || input?.[key] === "");
+    const result = { status: missing.length ? "INCOMPLETE" : "UNSUPPORTED", isSimulation: true, engine: null, engineVersion: null, missing, warnings: missing.length ? ["Dados essenciais ausentes; nenhum cálculo foi executado."] : ["O motor oficial para este cenário ainda não está integrado; nenhum cálculo foi executado."] };
+    const consultation = { id: crypto.randomUUID(), type: "SIMULATION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: input || {}, result };
+    await appendAudit(consultation);
+    res.writeHead(missing.length ? 422 : 501, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
   }
   if (req.url === "/health" || req.url === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
