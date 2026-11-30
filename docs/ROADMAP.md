@@ -18,7 +18,7 @@
 4. [x] Portal: clientes, empresas, usuários e histórico isolado por empresa.
 5. [x] Relatório: PDF explicativo vinculado à consulta, regeneração sem nova cobrança.
 6. [~] Cobrança: ponte idempotente e prévia mensal prontas; política comercial e fechamento automático aguardam homologação.
-7. [~] Operação: deploy, readiness e health check prontos; backup/restauração e monitoramento externo ainda não evidenciados.
+7. [~] Operação: deploy, readiness, health check e backup local agendado prontos; restauração e monitoramento externo ainda não evidenciados.
 
 ## Critérios de segurança
 
