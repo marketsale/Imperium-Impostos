@@ -143,12 +143,33 @@ async function appendAudit(item) {
   await fs.writeFile(auditFile, JSON.stringify(rows, null, 2), { mode: 0o640 });
 }
 
+async function updateAudit(predicate, update) {
+  const rows = await readAudit();
+  let changed = 0;
+  for (const row of rows) if (predicate(row)) { Object.assign(row, update(row)); changed++; }
+  await fs.mkdir(new URL(".", `file://${auditFile}`).pathname, { recursive: true }).catch(() => {});
+  await fs.writeFile(auditFile, JSON.stringify(rows, null, 2), { mode: 0o640 });
+  return changed;
+}
+
 function billingPolicy() {
   let companyMap = {};
   try { companyMap = JSON.parse(process.env.BILLING_CLIENT_MAP_JSON || "{}"); } catch { companyMap = {}; }
   const unitPriceCents = Number(process.env.BILLING_UNIT_PRICE_CENTS || 0);
   const configured = ["consulta_concluida", "item", "simulacao_documento"].includes(process.env.BILLING_UNIT || "") && Number.isInteger(unitPriceCents) && unitPriceCents > 0 && Boolean(process.env.BILLING_SERVICE_ID) && Object.keys(companyMap).length > 0;
   return { enabled: process.env.BILLING_CLOSE_ENABLED === "true", configured, unit: process.env.BILLING_UNIT || null, unitPriceCents: unitPriceCents > 0 ? unitPriceCents : null, serviceConfigured: Boolean(process.env.BILLING_SERVICE_ID), clientMappings: Object.keys(companyMap).length };
+}
+
+function previousMonth(month) {
+  if (month) return month;
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+}
+
+function billingDueDate(month) {
+  const day = Math.min(Math.max(Number(process.env.BILLING_DEFAULT_DUE_DAY || 15), 1), 28);
+  const [year, number] = month.split("-").map(Number);
+  return `${String(number === 12 ? year + 1 : year).padStart(4, "0")}-${String(number === 12 ? 1 : number + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 async function readJson(req) {
@@ -428,7 +449,28 @@ const server = http.createServer(async (req, res) => {
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
     const policy = billingPolicy();
     if (!policy.enabled || !policy.configured) { res.writeHead(409, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "billing_close_not_configured", mode: "preview_only", policy })); return; }
-    res.writeHead(501, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "billing_close_implementation_pending", policy })); return;
+    const input = await readJson(req);
+    const month = previousMonth(input?.month);
+    if (!/^\d{4}-\d{2}$/.test(month)) { res.writeHead(422, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "invalid_month" })); return; }
+    let clientMap = {};
+    try { clientMap = JSON.parse(process.env.BILLING_CLIENT_MAP_JSON || "{}"); } catch { clientMap = {}; }
+    const clientId = clientMap[session.companyId];
+    if (!clientId) { res.writeHead(409, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "billing_client_mapping_missing" })); return; }
+    const key = `close:${session.companyId}:${month}`;
+    const existing = (await readAudit()).find(x => x.type === "BILLING_CLOSE" && x.companyId === session.companyId && x.idempotencyKey === key);
+    if (existing) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(existing.response)); return; }
+    const rows = (await readAudit()).filter(x => x.companyId === session.companyId && x.createdAt?.startsWith(month) && x.billingStatus === "BILLABLE");
+    const amountCents = rows.length * policy.unitPriceCents;
+    const payload = { clientId, serviceId: process.env.BILLING_SERVICE_ID, amountCents, dueDate: input?.dueDate || billingDueDate(month), description: `Imperium Impostos - competência ${month}`, mode: "IMPOSTOS_MENSAL" };
+    const upstream = await fetch(`${billingBaseUrl}/api/charges`, { method: "POST", headers: { cookie: req.headers.cookie || "", "content-type": "application/json" }, body: JSON.stringify(payload) }).catch(() => null);
+    if (!upstream) { res.writeHead(503, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "billing_unavailable" })); return; }
+    const response = await upstream.json().catch(() => ({ error: "invalid_billing_response" }));
+    if (!upstream.ok) { res.writeHead(upstream.status, { "content-type": "application/json" }); res.end(JSON.stringify(response)); return; }
+    const closeResponse = { month, companyId: session.companyId, consultationCount: rows.length, amountCents, charge: response, status: "CLOSED" };
+    await appendAudit({ id: crypto.randomUUID(), type: "BILLING_CLOSE", companyId: session.companyId, userId: session.userId, idempotencyKey: key, createdAt: new Date().toISOString(), response: closeResponse });
+    const ids = new Set(rows.map(row => row.id));
+    await updateAudit(row => ids.has(row.id), row => ({ billingStatus: "BILLED", billingChargeId: response.id || null, billingCloseKey: key }));
+    res.writeHead(201, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(closeResponse)); return;
   }
   if (req.url.startsWith("/api/billing/close-preview") && req.method === "GET") {
     const session = await billingSession(req).catch(() => null);
