@@ -381,7 +381,7 @@ const html = `<!doctype html>
     document.querySelector('#ncm-form').addEventListener('submit', async (event) => {
       event.preventDefault();
       const result = document.querySelector('#result');
-      const code = document.querySelector('#ncm').value;
+      const code = document.querySelector('#ncm').value.replace(/\D/g, '');
       result.textContent = 'Consultando...';
       const response = await fetch('/api/ncm?code=' + encodeURIComponent(code), { credentials: 'include' });
       const data = await response.json();
@@ -413,7 +413,7 @@ const html = `<!doctype html>
     document.querySelector('#simulation-form').addEventListener('submit', async (event) => {
       event.preventDefault();
       const result = document.querySelector('#result');
-      const body = { regime: 'REGULAR', referenceDate: document.querySelector('#sim-date').value, items: [{ ncm: document.querySelector('#sim-ncm').value, value: document.querySelector('#sim-value').value }], ufOrigem: document.querySelector('#sim-origin').value.toUpperCase(), ufDestino: document.querySelector('#sim-destination').value.toUpperCase() };
+      const body = { regime: 'REGULAR', referenceDate: document.querySelector('#sim-date').value, items: [{ ncm: document.querySelector('#sim-ncm').value.replace(/\D/g, ''), value: document.querySelector('#sim-value').value }], ufOrigem: document.querySelector('#sim-origin').value.toUpperCase(), ufDestino: document.querySelector('#sim-destination').value.toUpperCase() };
       result.textContent = 'Calculando cenário...';
       const response = await fetch('/api/simulations', { method: 'POST', headers: {'content-type':'application/json'}, credentials: 'include', body: JSON.stringify(body) });
       const data = await response.json();
