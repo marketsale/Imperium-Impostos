@@ -276,7 +276,7 @@ const server = http.createServer(async (req, res) => {
       const official = await officialNcmResult(result.ncm);
       if (official) Object.assign(result, official);
     }
-    if (result.valid && taxEngineBaseUrl && (process.env.TAX_ENGINE_AUTH_TOKEN || (process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD))) {
+    if (result.valid && result.status !== "OFFICIAL_CATALOG" && taxEngineBaseUrl && (process.env.TAX_ENGINE_AUTH_TOKEN || (process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD))) {
       const officialResponse = await taxEngineGet(`/ncms?codigo=${encodeURIComponent(result.ncm)}&ativo=true&page=1&page_size=1`).catch(() => null);
       if (officialResponse?.ok) {
         const catalog = await officialResponse.json().catch(() => ({}));
