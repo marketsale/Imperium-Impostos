@@ -171,6 +171,22 @@ const server = http.createServer(async (req, res) => {
     await appendAudit(consultation);
     res.writeHead(missing.length ? 422 : 501, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
   }
+  if (req.url === "/api/billing/charges" && req.method === "POST") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const input = await readJson(req);
+    const key = String(input?.idempotencyKey || "").trim();
+    if (!key) { res.writeHead(422, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "idempotency_key_required" })); return; }
+    const rows = await readAudit();
+    const previous = rows.find(x => x.type === "BILLING_CHARGE" && x.companyId === session.companyId && x.idempotencyKey === key);
+    if (previous) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(previous.response)); return; }
+    const upstream = await fetch(`${billingBaseUrl}/api/charges`, { method: "POST", headers: { cookie: req.headers.cookie || "", "content-type": "application/json" }, body: JSON.stringify(input.payload || {}) }).catch(() => null);
+    if (!upstream) { res.writeHead(503, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "billing_unavailable" })); return; }
+    const response = await upstream.json().catch(() => ({ error: "invalid_billing_response" }));
+    if (!upstream.ok) { res.writeHead(upstream.status, { "content-type": "application/json" }); res.end(JSON.stringify(response)); return; }
+    await appendAudit({ id: crypto.randomUUID(), type: "BILLING_CHARGE", companyId: session.companyId, userId: session.userId, idempotencyKey: key, createdAt: new Date().toISOString(), response });
+    res.writeHead(upstream.status, { "content-type": "application/json" }); res.end(JSON.stringify(response)); return;
+  }
   if (req.url === "/health" || req.url === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, service: "impostos", version }));
