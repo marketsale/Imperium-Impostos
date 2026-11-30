@@ -298,6 +298,11 @@ const html = `<!doctype html>
     .screen h2 { margin: 0 0 8px; font-size: 1rem; }
     .screen p { margin: 0; color: #53627b; font-size: .78rem; line-height: 1.5; }
     #portal { display: none; }
+    .suggestions { display: grid; gap: 10px; margin-top: 12px; }
+    .suggestion { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 1px solid #e0e7f2; border-radius: 10px; padding: 12px 14px; background: #fbfcff; }
+    .suggestion p { margin: 4px 0; }
+    .suggestion small { color: #64718b; font-size: .68rem; }
+    .suggestion button { flex: 0 0 auto; font-size: .72rem; }
     footer { margin-top: 28px; color: #64718b; font-size: .78rem; }
     @media (max-width: 700px) { header, section { padding: 30px 26px; } .grid { grid-template-columns: 1fr; } }
   </style>
@@ -378,7 +383,16 @@ const html = `<!doctype html>
       result.textContent = 'Buscando sugestões...';
       const response = await fetch('/api/ncm/search?q=' + encodeURIComponent(q), { credentials: 'include' });
       const data = await response.json();
-      result.textContent = response.ok ? JSON.stringify(data.result, null, 2) : (data.error || 'Não foi possível buscar sugestões.');
+      if (!response.ok) { result.textContent = data.error || 'Não foi possível buscar sugestões.'; return; }
+      const suggestions = data.result?.suggestions || [];
+      if (!suggestions.length) { result.textContent = 'Nenhuma sugestão encontrada. Informe uma descrição mais específica.'; return; }
+      const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+      result.innerHTML = `<strong>${suggestions.length} sugestões encontradas</strong><div class="suggestions">${suggestions.map((item, index) => `<div class="suggestion"><div><strong>${index + 1}. ${escapeHtml(item.officialCode || item.code)}</strong><p>${escapeHtml(item.description)}</p><small>Vigência: ${escapeHtml(item.validity?.start || 'não informada')} a ${escapeHtml(item.validity?.end || 'não informada')}</small></div><button type="button" data-suggestion-code="${escapeHtml(item.code)}">Consultar</button></div>`).join('')}</div>`;
+      result.querySelectorAll('[data-suggestion-code]').forEach((button) => button.addEventListener('click', async () => {
+        document.querySelector('#ncm').value = button.dataset.suggestionCode;
+        document.querySelector('[data-screen="ncm-screen"]').click();
+        document.querySelector('#ncm-form').requestSubmit();
+      }));
     });
     document.querySelector('#simulation-form').addEventListener('submit', async (event) => {
       event.preventDefault();
