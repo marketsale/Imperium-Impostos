@@ -187,6 +187,17 @@ const server = http.createServer(async (req, res) => {
     await appendAudit({ id: crypto.randomUUID(), type: "BILLING_CHARGE", companyId: session.companyId, userId: session.userId, idempotencyKey: key, createdAt: new Date().toISOString(), response });
     res.writeHead(upstream.status, { "content-type": "application/json" }); res.end(JSON.stringify(response)); return;
   }
+  if (req.url.startsWith("/api/billing/close-preview") && req.method === "GET") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const month = new URL(req.url, "http://localhost").searchParams.get("month") || new Date().toISOString().slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(month)) { res.writeHead(422, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "invalid_month" })); return; }
+    const rows = (await readAudit()).filter(x => x.companyId === session.companyId && x.createdAt?.startsWith(month) && ["NCM_REFERENCE", "SIMULATION"].includes(x.type));
+    const included = rows.filter(x => x.type === "NCM_REFERENCE" || x.result?.status === "CALCULATED");
+    const excluded = rows.filter(x => !included.includes(x));
+    const report = { month, period: { start: `${month}-01`, end: new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10) }, companyId: session.companyId, totalConsultations: rows.length, included: included.length, excluded: excluded.length, consultations: rows.map(x => ({ id: x.id, type: x.type, createdAt: x.createdAt, status: x.result?.status || "RECORDED" })) };
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(report)); return;
+  }
   if (req.url === "/health" || req.url === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, service: "impostos", version }));
