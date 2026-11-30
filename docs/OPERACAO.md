@@ -29,6 +29,7 @@ Deploy controlado: validar `node --check server.js`, publicar o commit no reposi
 - `GET /api/ncm?code=XXXXXXXX`: consulta estrutural autenticada, sem inventar tratamento fiscal.
 - `GET /api/ncm/search?q=...`: sugestões por descrição, sempre marcadas como confirmação obrigatória e não faturáveis.
 - `GET /api/consultations`: histórico da empresa autenticada.
+- `GET /api/consumption?month=YYYY-MM`: consumo da empresa, separando registros faturáveis e não faturáveis.
 - `GET /api/consultations/:id`: consulta individual isolada por empresa.
 - `POST /api/simulations`: contrato fail-closed; retorna `INCOMPLETE` ou `UNSUPPORTED` sem calcular quando não há motor oficial.
 

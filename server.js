@@ -346,6 +346,17 @@ const server = http.createServer(async (req, res) => {
     const rows = (await readAudit()).filter(x => x.companyId === session.companyId);
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(rows)); return;
   }
+  if (req.url.startsWith("/api/consumption") && req.method === "GET") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const query = new URL(req.url, "http://localhost").searchParams;
+    const month = query.get("month");
+    if (month && !/^\d{4}-\d{2}$/.test(month)) { res.writeHead(422, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "invalid_month" })); return; }
+    const rows = (await readAudit()).filter(x => x.companyId === session.companyId && (!month || x.createdAt?.startsWith(month)));
+    const billable = rows.filter(x => x.type === "NCM_REFERENCE" && x.result?.status === "OFFICIAL_CATALOG" || x.type === "SIMULATION" && x.result?.status === "CALCULATED");
+    const byType = rows.reduce((out, row) => { out[row.type] = (out[row.type] || 0) + 1; return out; }, {});
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify({ companyId: session.companyId, month: month || null, total: rows.length, billable: billable.length, notBillable: rows.length - billable.length, byType })); return;
+  }
   if (req.url.startsWith("/api/consultations/") && req.method === "GET") {
     const session = await billingSession(req).catch(() => null);
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
