@@ -8,6 +8,7 @@ const billingBaseUrl = process.env.BILLING_BASE_URL || "http://127.0.0.1:3001";
 const auditFile = process.env.AUDIT_FILE || "/var/lib/imperium-impostos/consultations.json";
 const taxEngineBaseUrl = process.env.TAX_ENGINE_BASE_URL || "";
 const ncmSourceUrl = process.env.NCM_SOURCE_URL || "https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json?perfil=PUBLICO";
+const ncmSourceFile = process.env.NCM_SOURCE_FILE || "/var/lib/imperium-impostos/ncm-official.json";
 let taxEngineCookie = "";
 let taxEngineAccessToken = "";
 let ncmCatalogPromise;
@@ -158,7 +159,7 @@ function ncmResult(code) {
 
 async function officialNcmResult(ncm) {
   if (!ncmCatalogPromise) {
-    ncmCatalogPromise = fetch(ncmSourceUrl, { signal: AbortSignal.timeout(10000) }).then(response => response.ok ? response.json() : null).catch(() => null);
+    ncmCatalogPromise = fs.readFile(ncmSourceFile, "utf8").then(JSON.parse).catch(() => fetch(ncmSourceUrl, { signal: AbortSignal.timeout(10000) }).then(response => response.ok ? response.json() : null).catch(() => null));
   }
   const catalog = await ncmCatalogPromise;
   const item = catalog?.Nomenclaturas?.find(row => String(row.Codigo || "").replace(/\D/g, "") === ncm);
