@@ -252,6 +252,8 @@ const html = `<!doctype html>
         <div class="card"><strong>Histórico auditável</strong><span>Resultados vinculados a cliente e empresa.</span></div>
       </div>
       <form id="ncm-form"><input id="ncm" inputmode="numeric" maxlength="8" placeholder="NCM com 8 dígitos" aria-label="NCM"><button>Consultar NCM</button></form>
+      <form id="ncm-search-form"><input id="ncm-search" placeholder="Descrever produto para sugerir NCM" aria-label="Descrição do produto"><button>Buscar sugestões</button></form>
+      <form id="simulation-form"><strong>Simulação regular</strong><input id="sim-date" type="date" value="2026-11-30" aria-label="Data da operação"><input id="sim-ncm" inputmode="numeric" maxlength="8" placeholder="NCM" aria-label="NCM da simulação"><input id="sim-value" inputmode="decimal" placeholder="Valor decimal (ex.: 100.00)" aria-label="Valor da operação"><input id="sim-origin" maxlength="2" placeholder="UF origem" aria-label="UF de origem"><input id="sim-destination" maxlength="2" placeholder="UF destino" aria-label="UF de destino"><button>Simular IBS/CBS</button></form>
       <div id="result">A consulta exige autenticação pelo sistema de clientes do boleto.</div>
       <footer>Versão ${version} · Resultados explicativos e simulados; não são parecer vinculante.</footer>
     </section>
@@ -276,6 +278,24 @@ const html = `<!doctype html>
       const response = await fetch('/api/ncm?code=' + encodeURIComponent(code), { credentials: 'include' });
       const data = await response.json();
       result.textContent = response.ok ? JSON.stringify(data.result, null, 2) : (data.error || data.message || 'Não foi possível consultar.');
+    });
+    document.querySelector('#ncm-search-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const result = document.querySelector('#result');
+      const q = document.querySelector('#ncm-search').value;
+      result.textContent = 'Buscando sugestões...';
+      const response = await fetch('/api/ncm/search?q=' + encodeURIComponent(q), { credentials: 'include' });
+      const data = await response.json();
+      result.textContent = response.ok ? JSON.stringify(data.result, null, 2) : (data.error || 'Não foi possível buscar sugestões.');
+    });
+    document.querySelector('#simulation-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const result = document.querySelector('#result');
+      const body = { regime: 'REGULAR', referenceDate: document.querySelector('#sim-date').value, items: [{ ncm: document.querySelector('#sim-ncm').value, value: document.querySelector('#sim-value').value }], ufOrigem: document.querySelector('#sim-origin').value.toUpperCase(), ufDestino: document.querySelector('#sim-destination').value.toUpperCase() };
+      result.textContent = 'Calculando cenário...';
+      const response = await fetch('/api/simulations', { method: 'POST', headers: {'content-type':'application/json'}, credentials: 'include', body: JSON.stringify(body) });
+      const data = await response.json();
+      result.textContent = JSON.stringify(data.result || data, null, 2);
     });
   </script>
 </body>
