@@ -341,6 +341,19 @@ const server = http.createServer(async (req, res) => {
     if (!item) { res.writeHead(404, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "consultation_not_found" })); return; }
     const pdf = reportPdf(item); res.writeHead(200, { "content-type": "application/pdf", "content-disposition": `attachment; filename="${id}.pdf"`, "content-length": pdf.length }); res.end(pdf); return;
   }
+  if (req.url === "/api/ready" && req.method === "GET") {
+    const checks = { impostos: true, billing: false, taxEngine: !taxEngineBaseUrl };
+    const billing = await fetch(`${billingBaseUrl}/api/health`).catch(() => null);
+    checks.billing = Boolean(billing?.ok);
+    if (taxEngineBaseUrl) {
+      const tax = await fetch(`${taxEngineBaseUrl.replace(/\/$/, "")}/health`).catch(() => null);
+      checks.taxEngine = Boolean(tax?.ok);
+    }
+    const ready = checks.impostos && checks.billing;
+    res.writeHead(ready ? 200 : 503, { "content-type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ ready, checks }));
+    return;
+  }
   if (req.url === "/health" || req.url === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, service: "impostos", version }));
