@@ -180,6 +180,20 @@ async function officialNcmResult(ncm) {
   };
 }
 
+async function officialNcmSuggestions(query) {
+  if (!ncmCatalogPromise) {
+    ncmCatalogPromise = fs.readFile(ncmSourceFile, "utf8").then(JSON.parse).catch(() => fetch(ncmSourceUrl, { signal: AbortSignal.timeout(10000) }).then(response => response.ok ? response.json() : null).catch(() => null));
+  }
+  const catalog = await ncmCatalogPromise;
+  const term = String(query || "").trim().toLocaleLowerCase("pt-BR");
+  if (term.length < 3 || !catalog?.Nomenclaturas) return [];
+  return catalog.Nomenclaturas.filter(row => String(row.Descricao || "").toLocaleLowerCase("pt-BR").includes(term)).slice(0, 20).map(row => ({
+    code: String(row.Codigo || "").replace(/\D/g, ""), officialCode: row.Codigo || null, description: row.Descricao || null,
+    validity: { start: row.Data_Inicio || null, end: row.Data_Fim || null }, source: { system: "Portal Único Siscomex", update: catalog.Data_Ultima_Atualizacao_NCM || null, act: catalog.Ato || null },
+    status: "SUGGESTION_ONLY", requiresConfirmation: true, supported: false
+  }));
+}
+
 function reportPdf(item) {
   const esc = value => String(value ?? "").replace(/\\/g, "\\\\").replace(/[()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "?");
   const lines = ["IMPERIUM IMPOSTOS", `Consulta: ${item.id}`, `Tipo: ${item.type}`, `Empresa: ${item.companyId}`, `Data: ${item.createdAt}`, `Status: ${item.result?.status || "REGISTRADA"}`, `Entrada: ${JSON.stringify(item.input || {})}`, `Avisos: ${(item.result?.warnings || []).join(" | ")}`, "Material explicativo e simulado; não é parecer vinculante."];
@@ -272,6 +286,15 @@ const server = http.createServer(async (req, res) => {
   if (req.url === "/api/auth/me" && req.method === "GET") return billingAuth(req, res, "/api/auth/me");
   if (req.url === "/api/auth/logout" && req.method === "POST") return billingAuth(req, res, "/api/auth/logout", "POST");
   if (req.url.startsWith("/api/portal/")) return billingAuth(req, res, req.url, req.method);
+  if (req.url.startsWith("/api/ncm/search") && req.method === "GET") {
+    const session = await billingSession(req).catch(() => null);
+    if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
+    const query = new URL(req.url, "http://localhost").searchParams.get("q") || "";
+    const suggestions = await officialNcmSuggestions(query);
+    const record = { id: crypto.randomUUID(), type: "NCM_SUGGESTION", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: { query }, result: { status: "SUGGESTION_ONLY", requiresConfirmation: true, source: "Portal Único Siscomex", suggestions }, billingStatus: "NOT_BILLABLE" };
+    if (query.trim().length >= 3) await appendAudit(record);
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(record)); return;
+  }
   if (req.url.startsWith("/api/ncm") && req.method === "GET") {
     const session = await billingSession(req).catch(() => null);
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
