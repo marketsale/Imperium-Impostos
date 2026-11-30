@@ -57,6 +57,23 @@ async function taxEngineRequest(payload) {
   return fetch(`${base}/motor-tributario/calcular-ibs-cbs`, { method: "POST", headers, body: JSON.stringify(payload || {}) });
 }
 
+async function taxEngineGet(path) {
+  if (!taxEngineBaseUrl) return null;
+  const base = taxEngineBaseUrl.replace(/\/$/, "");
+  const headers = { accept: "application/json" };
+  if (process.env.TAX_ENGINE_AUTH_TOKEN) headers.authorization = `Bearer ${process.env.TAX_ENGINE_AUTH_TOKEN}`;
+  else {
+    if (!taxEngineAccessToken && process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD) {
+      const login = await fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: process.env.TAX_ENGINE_EMAIL, senha: process.env.TAX_ENGINE_PASSWORD }) });
+      if (!login.ok) return null;
+      taxEngineAccessToken = (await login.json()).access_token || "";
+    }
+    if (!taxEngineAccessToken) return null;
+    headers.authorization = `Bearer ${taxEngineAccessToken}`;
+  }
+  return fetch(`${base}${path}`, { headers });
+}
+
 function simulationPayload(input) {
   if (!input || typeof input !== "object") return { error: "invalid_payload" };
   const items = Array.isArray(input.items) ? input.items : [];
@@ -229,6 +246,19 @@ const server = http.createServer(async (req, res) => {
     const session = await billingSession(req).catch(() => null);
     if (!session) { res.writeHead(401, { "content-type": "application/json" }); res.end(JSON.stringify({ error: "authentication_required" })); return; }
     const result = ncmResult(new URL(req.url, "http://localhost").searchParams.get("code"));
+    if (result.valid && taxEngineBaseUrl && (process.env.TAX_ENGINE_AUTH_TOKEN || (process.env.TAX_ENGINE_EMAIL && process.env.TAX_ENGINE_PASSWORD))) {
+      const officialResponse = await taxEngineGet(`/ncms?codigo=${encodeURIComponent(result.ncm)}&ativo=true&page=1&page_size=1`).catch(() => null);
+      if (officialResponse?.ok) {
+        const catalog = await officialResponse.json().catch(() => ({}));
+        const item = catalog.items?.[0];
+        result.source = item ? { system: "Projeto-Imperium/TaxEngine", id: item.id, name: item.fonte || null, version: item.versao_fonte || null } : null;
+        result.description = item?.descricao || null;
+        result.validity = item ? { start: item.data_inicio || null, end: item.data_fim || null } : null;
+        result.status = item ? "OFFICIAL_CATALOG" : "NOT_FOUND";
+        result.supported = Boolean(item);
+        result.warnings = item ? [] : ["NCM não encontrado no catálogo oficial ativo do TaxEngine."];
+      }
+    }
     const consultation = { id: crypto.randomUUID(), type: "NCM_REFERENCE", companyId: session.companyId, userId: session.userId, createdAt: new Date().toISOString(), input: { ncm: result.ncm || null }, result };
     await appendAudit(consultation);
     res.writeHead(result.valid ? 200 : 422, { "content-type": "application/json; charset=utf-8" }); res.end(JSON.stringify(consultation)); return;
