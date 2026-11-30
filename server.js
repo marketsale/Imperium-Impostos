@@ -91,6 +91,7 @@ const html = `<!doctype html>
     input { flex: 1 1 180px; min-width: 0; }
     button { background: #2467cf; border-color: #2467cf; color: white; cursor: pointer; }
     #result { margin-top: 14px; color: #53627b; white-space: pre-wrap; font-size: .78rem; }
+    #access { margin-top: 22px; padding-top: 18px; border-top: 1px solid #e3e9f2; }
     footer { margin-top: 28px; color: #64718b; font-size: .78rem; }
     @media (max-width: 700px) { header, section { padding: 30px 26px; } .grid { grid-template-columns: 1fr; } }
   </style>
@@ -104,6 +105,7 @@ const html = `<!doctype html>
     </header>
     <section>
       <div class="status"><span class="dot"></span> Serviço online</div>
+      <div id="access"><strong>Acesso do cliente</strong><form id="access-form"><input id="cnpj" inputmode="numeric" placeholder="CNPJ/CPF"><input id="code" inputmode="numeric" maxlength="6" placeholder="Código de acesso"><button type="button" id="request-code">Enviar código</button><button type="submit">Entrar</button></form></div>
       <div class="grid">
         <div class="card"><strong>Consulta por NCM</strong><span>Pesquisa tributária com vigência e fonte.</span></div>
         <div class="card"><strong>Simulações</strong><span>Cenários identificados como simulação.</span></div>
@@ -115,6 +117,17 @@ const html = `<!doctype html>
     </section>
   </main>
   <script>
+    const accessMessage = (text) => { document.querySelector('#result').textContent = text; };
+    document.querySelector('#request-code').addEventListener('click', async () => {
+      const cnpj = document.querySelector('#cnpj').value;
+      const response = await fetch('/api/portal/request-code', { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({cnpj}) });
+      accessMessage(response.ok ? 'Se o cadastro existir, o código foi enviado ao e-mail.' : 'Não foi possível solicitar o código.');
+    });
+    document.querySelector('#access-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const response = await fetch('/api/portal/verify-code', { method: 'POST', headers: {'content-type':'application/json'}, credentials: 'include', body: JSON.stringify({cnpj: document.querySelector('#cnpj').value, code: document.querySelector('#code').value}) });
+      accessMessage(response.ok ? 'Acesso confirmado. Você já pode consultar.' : 'Código inválido ou expirado.');
+    });
     document.querySelector('#ncm-form').addEventListener('submit', async (event) => {
       event.preventDefault();
       const result = document.querySelector('#result');
