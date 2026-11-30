@@ -287,6 +287,7 @@ const html = `<!doctype html>
     .screen.active { display: block; }
     .screen h2 { margin: 0 0 8px; font-size: 1rem; }
     .screen p { margin: 0; color: #53627b; font-size: .78rem; line-height: 1.5; }
+    #portal { display: none; }
     footer { margin-top: 28px; color: #64718b; font-size: .78rem; }
     @media (max-width: 700px) { header, section { padding: 30px 26px; } .grid { grid-template-columns: 1fr; } }
   </style>
@@ -301,6 +302,7 @@ const html = `<!doctype html>
     <section>
       <div class="status"><span class="dot"></span> Serviço online</div>
       <div id="access"><strong>Acesso do cliente</strong><form id="access-form"><input id="cnpj" inputmode="numeric" placeholder="CNPJ/CPF"><input id="code" inputmode="numeric" maxlength="6" placeholder="Código de acesso"><button type="button" id="request-code">Enviar código</button><button type="submit">Entrar</button></form></div>
+      <div id="portal">
       <nav class="nav" aria-label="Navegação principal">
         <button class="active" type="button" data-screen="home-screen">Visão geral</button>
         <button type="button" data-screen="ncm-screen">Consulta NCM</button>
@@ -329,6 +331,7 @@ const html = `<!doctype html>
       </div>
       <div id="result">A consulta exige autenticação pelo sistema de clientes do boleto.</div>
       <footer>Versão ${version} · Resultados explicativos e simulados; não são parecer vinculante.</footer>
+      </div>
     </section>
   </main>
   <script>
@@ -341,7 +344,13 @@ const html = `<!doctype html>
     document.querySelector('#access-form').addEventListener('submit', async (event) => {
       event.preventDefault();
       const response = await fetch('/api/portal/verify-code', { method: 'POST', headers: {'content-type':'application/json'}, credentials: 'include', body: JSON.stringify({cnpj: document.querySelector('#cnpj').value, code: document.querySelector('#code').value}) });
-      accessMessage(response.ok ? 'Acesso confirmado. Você já pode consultar.' : 'Código inválido ou expirado.');
+      if (response.ok) {
+        accessMessage('Acesso confirmado.');
+        document.querySelector('#portal').style.display = 'block';
+        document.querySelector('#access').style.display = 'none';
+      } else {
+        accessMessage('Código inválido ou expirado.');
+      }
     });
     document.querySelector('#ncm-form').addEventListener('submit', async (event) => {
       event.preventDefault();
